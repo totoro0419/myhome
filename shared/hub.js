@@ -1,3 +1,4 @@
+import {KEY,today,fmt,clock,bounded,elapsedMs,signalEnd} from './study-clock.js'
 import catalog from '../catalog.js'
 import {icon as I} from './icons.js'
 const $=s=>document.querySelector(s)
@@ -12,7 +13,7 @@ const typing=s=>String(s).normalize('NFKC').toLowerCase().trim()
 const palette=['ブルー','オレンジ','ピンク','グリーン','パープル','スカイ']
 const amount=(n,unit)=>n.toLocaleString('ja-JP')+unit
 const href=c=>c.type==='course'?'#'+c.id+'/home':c.type==='utility'?'#/'+c.id:c.href
-const launch=(c,body,cls='')=>`<a class="${cls}" href="${e(href(c))}" data-open="${c.id}" ${c.type==='app'?'rel="noopener noreferrer"':''}>${body}</a>`
+const launch=(c,body,cls='')=>`<a class="${cls}" href="${e(href(c))}" data-open="${c.id}" ${external(c)?'rel="noopener noreferrer"':''}>${body}</a>`
 const button=(action,body,cls='icon',label='',attr='')=>`<button type="button" data-hub="${e(action)}" class="${cls}" ${label?'aria-label="'+e(label)+'" title="'+e(label)+'"':''} ${attr}>${body}</button>`
 const tile=c=>`<span class="badge color${Number(c.color)||0}">${I(c.icon||'tiles',30)}</span>`
 const breadcrumb=(s,icon)=>`<div class="hub-title"><h1>${I(icon,26)}${s}</h1></div>`
@@ -23,6 +24,47 @@ const keyFor=c=>'myhome.v1.'+c.id
 const summaries=new Map()
 let state,all,screen,query='',group='',edit=false,updateTimer,feedback,showPopup,showWarning
 const homeLink='<a href="#/" class="brand"><img src="shared/home.svg" width="34" height="34" alt="">MyHome</a>'
+
+const tracker=catalog.find(c=>c.id==='study-time')
+const external=c=>c.type==='app'&&/^https?:/i.test(c.href)
+let clockTick
+function timeLink(){
+ if(!tracker)return ''
+ return `<a class="study-live" data-open="study-time" href="${tracker.href}#timer" hidden>${I('stopwatch',17)}<span></span></a>`
+}
+function updateTime(){
+ clearTimeout(clockTick)
+ if(document.hidden||!tracker)return
+ const ledger=read(KEY,null)
+ const recorded=$('#study-today')
+ if(recorded)recorded.textContent=fmt(bounded(ledger?.days?.[today()]))
+ tickStatus(ledger?.timer)
+}
+function tickStatus(timer){
+ const badge=$('.study-live')
+ if(!badge)return
+ badge.hidden=!timer?.day
+ if(badge.hidden)return
+ const ms=elapsedMs(timer),seconds=Math.floor(ms/1000)
+ const done=timer.duration>0&&ms>=timer.duration*1000
+ const paused=timer.startedAt===null
+ const label=done?'終了':paused?'一時停止':timer.duration?'残り':'経過'
+ const value=done?'タイマー終了':clock(Math.abs(timer.duration-seconds))
+ badge.classList.toggle('done',done)
+ badge.querySelector('span').textContent=(paused?'Ⅱ ':'')+value
+ badge.setAttribute('aria-label',done?'タイマー終了、記録へ':label+' '+value+'、タイマーへ')
+ if(done)signalEnd(String(timer.startedAt+timer.duration*1000-timer.elapsed))
+ else if(!paused)clockTick=setTimeout(()=>tickStatus(timer),1000-ms%1000)
+}
+// Keep the active session in memory. Only read storage again on a navigation,
+// a change in a different tab, or when a suspended document becomes visible.
+window.addEventListener('storage',e=>{if(e.key===KEY||!e.key)updateTime()})
+window.addEventListener('pageshow',updateTime)
+document.addEventListener('visibilitychange',updateTime)
+function timeRecord(){
+ if(!tracker)return ''
+ return `<div class="box list"><a class="log" data-open="study-time" href="${tracker.href}#record">${tile(tracker)}<span><small>勉強タイマー</small>今日の学習時間</span><b id="study-today"></b>${I('right',17)}</a></div>`
+}
 
 export function remember(id){
  const p=prefs()
@@ -59,20 +101,21 @@ export function leaveHub(){
  screen=null
 }
 export function courseHeader(c,route){
+ queueMicrotask(updateTime)
  return `<div class="wrap course-bar">${homeLink}<span class="divider"></span>
  ${button('switch',`<span>${e(c.title)}</span>${I('down',16)}`,'switcher','アプリを切り替える')}
  <nav aria-label="教材"><a href="#${c.id}/home" class="${route==='home'?'active':''}">${I('book',17)}教材トップ</a><a href="#${c.id}/history" class="${route==='history'?'active':''}">${I('chart',17)}学習記録</a><a href="#/apps">${I('tiles',17)}アプリ一覧</a></nav>
- <div class="tools"><a href="#${c.id}/search" aria-label="教材を検索" class="icon">${I('search')}</a><a href="#${c.id}/stars" aria-label="この教材のしおり" class="icon">${I('save')}</a></div></div>`
+ <div class="tools">${timeLink()}<a href="#${c.id}/search" aria-label="教材を検索" class="icon">${I('search')}</a><a href="#${c.id}/stars" aria-label="この教材のしおり" class="icon">${I('save')}</a></div></div>`
 }
 function header(){
- return `<div class="wrap">${homeLink}<div class="tools">${screen==='home'?'<a href="#/apps" class="nav-apps">'+I('tiles',18)+'アプリ一覧</a>':'<a href="#/" class="nav-apps">'+I('home',18)+'ホーム</a>'}${screen==='apps'?'':button('add',I('plus',21),'icon circle','アプリを追加')}</div></div>`
+ return `<div class="wrap">${homeLink}<div class="tools">${timeLink()}${screen==='home'?'<a href="#/apps" class="nav-apps">'+I('tiles',18)+'アプリ一覧</a>':'<a href="#/" class="nav-apps">'+I('home',18)+'ホーム</a>'}${screen==='apps'?'':button('add',I('plus',21),'icon circle','アプリを追加')}</div></div>`
 }
 function match(term){
  const words=typing(term).split(/\s+/)
  return all.filter(c=>words.every(w=>typing([c.title,c.subject,c.category,category(c),...(c.topics||[])].join(' ')).includes(w)))
 }
 function rowLink(c){
- return launch(c,`${tile(c)}<span><b>${e(c.title)}</b><small>${e(area(c))}</small></span>${I(c.type==='app'?'external':'right',17)}`,'match-row')
+ return launch(c,`${tile(c)}<span><b>${e(c.title)}</b><small>${e(area(c))}</small></span>${I(external(c)?'external':'right',17)}`,'match-row')
 }
 function matches(term){
  const items=match(term)
@@ -125,7 +168,7 @@ function grid(){
  if(!list.length)return `<div class="box center"><p>該当するアプリがありません。</p>${button('clear','条件をクリア','soft')}</div>`
  return `<div class="library-grid">${list.map(c=>{
   const pinned=state.pins.includes(c.id)
-  return `<article class="lib-card">${launch(c,`${tile(c)}<span><small>${e(area(c))}</small><b>${e(c.title)}${c.type==='app'?' '+I('external',14):''}</b></span>`,'lib-link')}
+  return `<article class="lib-card">${launch(c,`${tile(c)}<span><small>${e(area(c))}</small><b>${e(c.title)}${external(c)?' '+I('external',14):''}</b></span>`,'lib-link')}
   <div class="lib-controls">${state.links.some(x=>x.id===c.id)?button('modify:'+c.id,I('edit',16),'icon',c.title+'を編集'):''}${button('pin:'+c.id,I('pin',18,pinned),'icon'+(pinned?' active':''),c.title+(pinned?'の固定を解除':'を固定'),`aria-pressed="${pinned}"`)}</div></article>`
  }).join('')}</div>`
 }
@@ -146,6 +189,7 @@ function overview(){
   return {c,label,at:s.at}
  }).filter(x=>x.label).sort((a,b)=>b.at-a.at)
  return `<div class="narrow">${breadcrumb(info[0],info[1])}
+ ${screen==='history'?timeRecord():''}
  ${screen==='history'?`<div class="box summary">${[['解答',sum(courses,c=>summary(c).answered)+'問'],['習得',sum(courses,c=>summary(c).count)+'項目'],['学習した教材',rows.length+'件']].map(([t,n])=>`<div><small>${t}</small><b>${n}</b></div>`).join('')}</div>`:''}
  <div class="box list">${rows.map(({c,label})=>`<a class="log" href="#${c.id}/${screen}">${tile(c)}<span><small>${e(area(c))}</small>${e(c.title)}</span><b>${label}</b>${I('right',17)}</a>`).join('')||`<p>${info[2]}</p>`}</div>
  ${screen==='history'?'<h2 class="section">教材別の記録・データ移行</h2><div class="box list">'+courses.map(c=>`<a class="log" href="#${c.id}/history">${e(c.title)}${I('right',18)}</a>`).join('')+'</div>':''}
@@ -272,6 +316,7 @@ export function showHub(path){
  }
  $('header').innerHTML=header()
  $('main').innerHTML=screen==='home'?home():screen==='apps'?library():overview()
+ updateTime()
  document.title=screen==='home'?'MyHome':$('h1').textContent+' · MyHome'
  scrollTo(0,0);$('main').focus({preventScroll:true})
 }

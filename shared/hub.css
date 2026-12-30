@@ -143,3 +143,22 @@ button.launcher-icon .pin-flag{width:29px;height:29px}
 @media(max-width:560px){.launch-grid>[data-hub="add"]{display:none}}
 @media(max-width:370px){.colors span{width:35px;height:35px}}
 @media(prefers-reduced-motion:reduce){.launcher-icon>.badge,.new-icon{transition:none}}
+.study-live:not([hidden]){display:inline-flex;align-items:center;justify-content:center;min-height:44px;gap:6px;padding:0 12px;border-radius:15px;background:var(--soft);color:#4844cf;font-size:14px;white-space:nowrap;font-weight:650;font-variant-numeric:tabular-nums}
+.study-live.done{background:linear-gradient(115deg,#327eff,#6250ed);color:white}
+@media(min-width:741px) and (max-width:1040px){
+ .course-bar:has(.study-live:not([hidden])) .brand{font-size:0;gap:0}
+ .course-bar:has(.study-live:not([hidden])) .divider{display:none}
+}
+@media(max-width:510px){
+ .hub header:has(.study-live:not([hidden])) .brand{font-size:0;gap:0}
+ header .study-live:not([hidden]){font-size:12px;gap:4px;padding:0 7px}
+}
+@media(max-width:390px){
+ .study-live svg{display:none}
+ .hub header .study-live:not([hidden])+.nav-apps{font-size:0;gap:0;width:44px;padding:0}
+}
+@media(min-width:375px) and (max-width:560px){
+ .launch-grid:has(>:nth-child(6):last-child){grid-template-columns:repeat(5,minmax(0,1fr))}
+ .launch-grid:has(>:nth-child(6):last-child) .launcher-icon{font-size:clamp(11px,2.85vw,13px);padding-inline:1px}
+ .launch-grid:has(>:nth-child(6):last-child) .badge{height:54px;width:54px}
+}
