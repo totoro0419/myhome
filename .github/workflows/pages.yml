@@ -22,13 +22,8 @@ jobs:
       - uses: actions/setup-node@v6
         with:
           node-version: 24
-      - name: Check course and scoring
-        run: node tests/verify.mjs
-      - name: Stage site
-        run: |
-          mkdir -p _site
-          cp -R index.html catalog.js manifest.webmanifest sw.js shared english _site/
-          find _site -name '*.md' -delete
+      - name: Check catalog, score courses and stage public assets
+        run: node tests/verify.mjs --stage
       - uses: actions/upload-pages-artifact@v4
         with:
           path: _site

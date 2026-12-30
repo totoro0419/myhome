@@ -17,8 +17,8 @@ def page_for(browser):
     page = browser.new_page(viewport={'width':393,'height':851}, has_touch=True)
     page.on('pageerror', lambda err: errors.append(str(err)))
     page.set_default_timeout(5000)
-    page.goto(url)
-    page.wait_for_selector('.hero')
+    page.goto(url+'#adjectives/home')
+    page.wait_for_selector('a[href="#adjectives/edit"]')
     return page
 
 # Use the public lesson data to exercise every rendered answer control,

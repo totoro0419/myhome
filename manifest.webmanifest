@@ -1,1 +1,1 @@
-{"name":"MyHome 学習ホーム","short_name":"MyHome","lang":"ja","id":"./","start_url":"./","display":"standalone","background_color":"#f8faff","theme_color":"#f8faff","icons":[{"src":"shared/home.svg","sizes":"any","type":"image/svg+xml"}]}
+{"name":"MyHome","short_name":"MyHome","lang":"ja","id":"./","start_url":"./","display":"standalone","background_color":"#f8faff","theme_color":"#f8faff","icons":[{"src":"shared/home.svg","sizes":"any","type":"image/svg+xml"}]}

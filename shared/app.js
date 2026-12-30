@@ -1,3 +1,4 @@
+import {showHub,leaveHub,courseHeader,initHub,remember,saveSummary} from './hub.js'
 import catalog from '../catalog.js'
 import {icon as I} from './icons.js'
 import {names,empty,correct,shuffle,prepare,mark,pickExam,flash,reviewSet,normalize} from './engine.js'
@@ -28,26 +29,24 @@ const total=(x,y)=>`<strong>${x}</strong><small> / ${y}</small>`
 function notify(msg){$('#toast').textContent=msg;clearTimeout(toastTimer);toastTimer=setTimeout(()=>$('#toast').textContent='',2400)}
 function warn(msg){$('#warning').textContent=msg}
 function save(){
-  try{localStorage.setItem(key,JSON.stringify(db));warn('')}
+  try{localStorage.setItem(key,JSON.stringify(db));saveSummary(course,db);warn('')}
   catch{warn('端末に保存できません。画面を閉じる前に学習記録を書き出してください。')}
 }
 function popup(title,body){
   dialog.innerHTML=`<div class="row"><h2 id="dialogTitle">${title}</h2>${ib('close','x','閉じる')}</div>${body}`
   if(!dialog.open)dialog.showModal()
 }
-function top(title,back='home',label='ホーム'){
+function top(title,back='home',label='教材トップ'){
   return `<div class="top">${link(back,I('left',17)+label,'back')}<h1>${esc(title)}</h1></div>`
 }
 function head(){
-  $('header').innerHTML=`<div class="wrap">${link('home','<img src="shared/home.svg" width="34" height="34" alt="">MyHome','brand')}
-  <nav>${[['home','home','ホーム'],['library','tiles','教材一覧'],['history','chart','学習記録']].map(([r,i,label])=>link(r,I(i,18)+label,(r===route?'active':''))).join('')}</nav>
-  <div class="tools">${link('search',I('search')+'<span class="sr">検索</span>','icon')}${link('stars',I('save')+'<span class="sr">しおり</span>','icon')}</div></div>`
+ $('header').innerHTML=courseHeader(course,route)
 }
 const modes=[['book','解説','原理と例文'],['cards','暗記カード','英日・日英'],['edit','問題演習','原題と類題'],['review','復習','弱点を克服'],['exam','模擬試験','100点満点']]
 function home(){
  const count=mastered(data),review=pending().length
  return `<section class="hero"><img class="plane" src="shared/plane.svg" alt="">
- <div class="over">${I('lang',20)} ${course.subject}<i></i>${course.category}</div>
+ <div class="over">${I(course.icon||'book',20)} ${esc(course.subject)}<i></i>${esc(course.category)}</div>
  <h1>${course.title}</h1>
  <p>${course.topics.length} 分野<span>·</span>${data.length} 項目<span>·</span>${qs.length} 問</p>
  ${db.draft?link('run','続きから再開'+I('arrow'),'primary'):btn('quick',(db.log.length?'次の10問に挑戦':'学習を始める')+I('arrow',19) ,'primary start')}
@@ -208,14 +207,14 @@ function result(l){
  const areas=[...new Set(missed.map(a=>question(a).t))]
  return `<div class="narrow">${top(l.mode+'の結果')}<div class="box center">${l.expired?'<small>制限時間終了</small>':''}<div class="score">${pc(l.ok,l.n)}<small>${exam?'点':'%'}</small></div><b>${l.n} 問中 ${l.ok} 問正解</b>
  <p>${missed.length?'復習する分野　'+areas.map(topic).join('、'):'全問正解です！'}</p>
- <div class="actions">${link('home','ホーム','soft')}${missed.length?btn('retry','間違えた問題を解き直す','primary'):link('edit','別の問題を解く','primary')}</div></div>
+ <div class="actions">${link('home','教材トップ','soft')}${missed.length?btn('retry','間違えた問題を解き直す','primary'):link('edit','別の問題を解く','primary')}</div></div>
  <h2 class="section">解答と解説</h2>${l.results.map((a,i)=>{const q=question(a);return `<details class="box" ${a.ok?'':'open'}><summary><span class="${a.ok?'pass':'fail'}">${a.ok?'○':'×'}</span> Q${pad(i+1)}　${esc(lookup[q.k].title)}　<small>${q.ref?'原題 '+q.ref:q.type}</small></summary><p>${fmt(q.prompt)}</p>${feedback(q,a,true)}</details>`}).join('')}</div>`
 }
 function render(){
  clearInterval(clock)
  dialog.close()
  head()
- const views={home,history:historyView,library:()=>top('教材一覧')+catalog.map(c=>`<a class="box row" href="#${c.id}/home"><span><small>${c.subject}　${c.category}</small><h2>${c.title}</h2></span>${I('right')}</a>`).join(''),
+ const views={home,history:historyView,
  search:book,stars:book,book,topic:book,read:()=>read(lookup[arg]),cards:configure,edit:configure,exam:configure,review:configure,
  run:()=>db.draft?.grading?grading():run(),result:()=>result(db.log[+arg])}
  main.innerHTML=(views[route]||home)()
@@ -305,8 +304,9 @@ document.addEventListener('keydown',e=>{
 document.addEventListener('click',e=>{
  const b=e.target.closest('button[data-do]')
  if(!b)return
- const [cmd,...rest]=b.dataset.do.split(':'),val=rest.join(':'),d=db.draft,item=d?.items[d.i]
+ const [cmd,...rest]=b.dataset.do.split(':'),val=rest.join(':'),d=db?.draft,item=d?.items[d.i]
  if(cmd==='close')return dialog.close()
+ if(cmd==='reload')return navigate()
  if(cmd==='replace'){dialog.close();return deferred()}
  if(cmd==='resume'){dialog.close();return go('run')}
  if(cmd==='ranks')return popup('習得の基準','<p class="note">未学習　まだ解答していません。<br>苦手　未解消の誤答があります。<br>不安定　暗記カードを覚えた、または正解した問題が1種類です。<br>習得　誤答を解消し、異なる2問に正解しました。<br>定着　習得から24時間以上空けて演習で再び正解しました。以降は7日ごとに復習できます。</p><p>セット終了時に反映します。誤答すると、その項目を再び練習できます。</p>')
@@ -366,13 +366,25 @@ document.addEventListener('click',e=>{
 async function navigate(){
  const token=++loaded
  const [id,page,param]=location.hash.slice(1).split('/')
- const selected=catalog.find(c=>c.id===id)||catalog[0]
+ clearInterval(clock)
+ dialog.close()
+ const selected=catalog.find(c=>c.id===id&&c.type==='course')
+ if(!selected||page==='library'){
+  route='hub'
+  course=null;key=null;db=null;setting={};data=qs=cards=lookup=bank=null
+  return showHub(page==='library'?'apps':location.hash.replace(/^#\/?/,''))
+ }
+ leaveHub()
  if(selected!==course){
+  route='loading';course=null;key=null;db=null;setting={};search=''
+  $('header').innerHTML=courseHeader(selected,'')
+  main.innerHTML='<p class="box">教材を読み込んでいます…</p>'
   try{
    const resp=await fetch(selected.dir+'/course.json')
    if(!resp.ok)throw Error()
    const loadedData=await resp.json()
    if(token!==loaded)return
+   if('serviceWorker' in navigator&&!navigator.serviceWorker.controller)navigator.serviceWorker.ready.then(reg=>reg.active?.postMessage({course:selected.dir+'/course.json'})).catch(()=>{})
    data=loadedData;course=selected
    ;({qs,cards}=prepare(data))
    lookup=Object.fromEntries(data.map(k=>[k.id,k]))
@@ -380,8 +392,9 @@ async function navigate(){
    key='myhome.v1.'+course.id
    db=empty()
    try{db=JSON.parse(localStorage.getItem(key))||db}catch{warn('保存済みの学習記録を読み込めません。')}
-  }catch{main.innerHTML='<p class="box">教材を読み込めません。接続を確認して <a href="">再読み込み</a> してください。</p>';return}
+  }catch{if(token!==loaded)return;course=null;main.innerHTML='<p class="box">教材を読み込めません。<a class="text" href="#/">ホームへ戻る</a>　<button class="text" data-do="reload">再試行</button></p>';return}
  }
+ remember(selected.id)
  route=Object.hasOwn(Object.prototype,page)?'home':page||'home';arg=param||''
  if(route==='run'&&!db.draft)route='home'
  if(route==='topic'&&!chapter(arg).length)route='book'
@@ -391,6 +404,7 @@ async function navigate(){
  redraw()
 }
 window.addEventListener('hashchange',navigate)
-window.addEventListener('storage',e=>{if(e.key===key&&e.newValue){db=JSON.parse(e.newValue);redraw(false);notify('別のタブの学習記録を反映しました')}})
+window.addEventListener('storage',e=>{if(course&&e.key===key&&e.newValue){db=JSON.parse(e.newValue);redraw(false);notify('別のタブの学習記録を反映しました')}})
+initHub(popup,notify,warn)
 navigate()
 if('serviceWorker' in navigator)navigator.serviceWorker.register('./sw.js').catch(()=>warn('オフライン用の保存ができません。オンラインでご利用ください。'))
