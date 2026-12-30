@@ -1,4 +1,12 @@
 const paths={
+ minus:'M5 12h14',
+ play:'m6 4 13 8-13 8z', pause:'M6 5h3v14H6zM15 5h3v14h-3z',
+ grip:'M5 7h14M5 12h14M5 17h14',
+ expand:'M3 8V3h5M16 3h5v5M3 16v5h5M21 16v5h-5',
+ shrink:'M8 3v5H3m13-5v5h5M8 21v-5H3m13 5v-5h5',
+ drawer:'M4 4h.1M12 4h.1M20 4h.1M4 12h.1M12 12h.1M20 12h.1M4 20h.1M12 20h.1M20 20h.1',
+ bars:'M3 20h18M5 16v-6m5 6V5m5 11v-3m5 3V8',
+ flag:'M5 21V4q4-2 7 0t7 0v10q-4 2-7 0t-7 0',
  stopwatch:'M9 2h6m-3 0v3m6 2 2-2M12 22a8.5 8.5 0 1 0 0-17 8.5 8.5 0 1 0 0 17ZM12 13.5l3-4',
  reset:'M3 5v6h6M3 11a9 9 0 1 1 2 7',
  plus:'M5 12h14M12 5v14',

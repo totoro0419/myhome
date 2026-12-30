@@ -58,7 +58,7 @@ def check(browser, base):
     seed = dict(days={TODAY: 60, PREVIOUS: 45}, books=[],
                 winter={'start': PREVIOUS, 'end': TODAY})
     page.evaluate('([k,v]) => localStorage.setItem(k, JSON.stringify(v))', [KEY, seed])
-    find('[data-open="study-time"]:visible').first.click()
+    find('.launcher-icon[data-open="study-time"]').click()
     expect(slider).to_be_visible()
     assert '/tools/study-time/index.html' in page.url
     expect(slider).to_have_value('60')

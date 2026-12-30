@@ -5,7 +5,7 @@ const prefix='myhome-shell-'+self.registration.scope+'-'
 const shell=prefix+release
 const lessons='myhome-lessons-'+self.registration.scope
 const files=['./','./index.html','./catalog.js','./manifest.webmanifest','./shared/style.css','./shared/app.js','./shared/engine.js','./shared/icons.js','./shared/home.svg','./shared/sky.svg','./shared/plane.svg','./shared/hub.js','./shared/hub.css','./shared/horizon.svg',
- './shared/study-clock.js','./tools/study-time/index.html','./tools/study-time/study.js','./tools/study-time/study.css']
+ './shared/study-clock.js','./shared/widgets.js','./shared/home-timer.js','./shared/phone.css','./tools/study-time/index.html','./tools/study-time/study.js','./tools/study-time/study.css']
 const urls=new Set(files.map(file=>new URL(file,self.registration.scope).href))
 const isLesson=url=>url.startsWith(self.registration.scope)&&url.endsWith('/course.json')
 self.addEventListener('install',e=>e.waitUntil((async()=>{

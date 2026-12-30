@@ -1,0 +1,355 @@
+import {icon as I} from './icons.js'
+import {today,iso,bounded,fmt,KEY} from './study-clock.js'
+import {timerView,toggleTimer,adjustTimer} from './home-timer.js'
+
+const key='myhome.widgets.v1'
+const specs={
+ clock:['時計','time','日付と現在時刻',2,0],
+ study:['今日の学習時間','chart','今日の合計と直近7日間',1,3],
+ timer:['勉強タイマー','stopwatch','ホームから開始・一時停止',1,4],
+ course:['学習の続き','book','前回の教材や中断した演習へ',2,0],
+ week:['週間グラフ','bars','直近7日間の合計と日別の記録',2,5],
+ countdown:['カウントダウン','flag','試験や予定までの残り日数',1,1],
+ memo:['メモ','edit','今日の目標や覚えておきたいこと',1,1],
+ calendar:['カレンダー','calendar','今月の日付と今日の位置',1,2],
+ review:['復習リスト','review','今復習できる項目数',1,1],
+ stars:['しおり','save','保存したしおりの数',1,2]
+}
+const defaults=['clock','study','timer','course']
+const repeatable=kind=>['memo','countdown'].includes(kind)
+const newItem=kind=>({kind,id:crypto.randomUUID(),size:specs[kind][3]})
+const $=s=>document.querySelector(s)
+const timeFormat=new Intl.DateTimeFormat('ja-JP',{hour:'2-digit',minute:'2-digit',hourCycle:'h23'})
+const dayFormat=new Intl.DateTimeFormat('ja-JP',{month:'long',day:'numeric',weekday:'long'})
+const reduceMotion=matchMedia('(prefers-reduced-motion:reduce)')
+const shift=(k,n)=>{
+ const d=new Date(k+'T12:00:00')
+ d.setDate(d.getDate()+n)
+ return iso(d)
+}
+const glyph=(name,n=17)=>I(name,n)
+const duration=n=>`<strong>${Math.floor(n/60)}<small>時間</small>${String(Math.floor(n%60)).padStart(2,'0')}<small>分</small></strong>`
+function load(){
+ try{
+  const items=JSON.parse(localStorage.getItem(key))
+  if(Array.isArray(items))return items.filter(x=>x&&Object.hasOwn(specs,x.kind)&&/^[a-z0-9-]+$/.test(x.id)&&[1,2].includes(x.size))
+ }catch{}
+ return defaults.map(newItem)
+}
+
+export function createWidgets({e,popup,warn,notify,courses,summary,tracker,refreshTime,onEdit}){
+ let widgets=[],editing=false,shownTimer=null,busy=false,displayDate,displayDay,undoTimer,removed,drag,press
+ const title=(w)=>specs[w.kind][0]
+ const label=(icon,name)=>`<span class="w-label">${glyph(icon)}${e(name)}</span>`
+ const courseWidget=()=>{
+  const c=courses()[0]
+  if(!c)return '<a class="w-inner" href="#/apps?type=course">教材一覧へ</a>'
+  const s=summary(c),percent=c.count?Math.min(100,Math.floor(s.count/c.count*100)):0
+  const dest=s.active?'run':s.last?'read/'+encodeURIComponent(s.last):'home'
+  const description=s.active?`${e(s.active.mode)}　${s.active.index} / ${s.active.total} 問`:`習得 ${s.count}${c.count?' / '+c.count:''} 項目`
+  return `<a data-open="${c.id}" href="#${c.id}/${dest}" class="w-inner">
+   <span class="w-course-icon">${I(c.icon||'book',26)}</span>
+   <span class="w-course-main"><span class="w-kicker">${e(c.subject)} · ${s.active?'学習を再開':s.last?'前回の解説':e(c.category||'教材')}</span>
+   <b>${e(c.title)}</b><span class="w-detail">${description}</span>
+   <span class="w-rule"><i style="width:${percent}%"></i></span></span>
+   <span class="w-next">${I('right',19)}</span></a>`
+ }
+ function chart(week){
+  let data
+  try{data=JSON.parse(localStorage.getItem(KEY))?.days}catch{}
+  const day=today()
+  const dates=Array.from({length:7},(_,i)=>shift(day,i-6))
+  const values=dates.map(k=>bounded(data?.[k]))
+  const max=Math.max(60,...values)
+  const bars=values.map((n,i)=>{
+   const d=new Date(dates[i]+'T12:00:00')
+   const text=(d.getMonth()+1)+'月'+d.getDate()+'日 '+fmt(n)
+   return `<span title="${text}" aria-label="${text}"><i style="height:${Math.max(7,n/max*100)}%"></i><small>${'日月火水木金土'[d.getDay()]}</small></span>`
+  }).join('')
+  const total=week?values.reduce((a,b)=>a+b,0):values[6]
+  return `<a class="w-inner" href="${tracker.href}#record" data-open="${tracker.id}"><span>${label(week?'bars':'chart',week?'直近7日間':'今日の学習時間')}${duration(Math.round(total*60)/60)}</span><span class="w-bars">${bars}</span></a>`
+ }
+ function calendar(){
+  const now=new Date(),m=now.getMonth(),y=now.getFullYear(),first=new Date(y,m,1).getDay()
+  const days=Array.from({length:new Date(y,m+1,0).getDate()},(_,i)=>`<span ${!i?'style="grid-column:'+(first+1)+'"':''} ${i+1===now.getDate()?'aria-current="date"':''}>${i+1}</span>`).join('')
+  return `<div class="w-inner"><b>${y}年${m+1}月</b><div class="month-days">${[...'日月火水木金土'].map(d=>'<b>'+d+'</b>').join('')}${days}</div></div>`
+ }
+ function content(w){
+  const kind=w.kind
+  switch(kind){
+   case 'clock':return `<div class="w-inner"><img src="shared/plane.svg" alt=""><time id="hub-time">${timeFormat.format(new Date())}</time><span id="hub-day">${dayFormat.format(new Date())}</span></div>`
+   case 'study':case 'week':return chart(kind==='week')
+   case 'timer':return `<div class="w-inner"><a class="w-timer-link" data-open="${tracker.id}" href="${tracker.href}#timer"><span class="w-label">${I('stopwatch',17)}<span></span></span><strong></strong></a>
+   <div class="w-timer-controls"><button data-quick="less" aria-label="15分減らす">${I('minus',16)}</button>
+   <button data-quick="toggle"></button><button data-quick="more" aria-label="15分増やす">${I('plus',16)}</button></div></div>`
+   case 'course':return courseWidget()
+   case 'calendar':return calendar()
+   case 'memo':return `<button class="w-inner" data-config>${label('edit','メモ')}<span class="memo-body">${e(w.text||'タップして入力')}</span></button>`
+   case 'countdown':{
+    const n=Math.round((Date.parse(w.date)-Date.parse(iso(new Date())))/86400000)
+    return `<button class="w-inner" data-config>${label('flag',w.name||'予定')}<strong>${n===0?'今日':(n>0?'<small>あと</small>':'')+Math.abs(n)+'<small>日'+(n<0?'経過':'')+'</small>'}</strong><span class="w-detail">${e(w.date).replaceAll('-',' / ')}</span></button>`
+   }
+   case 'review':case 'stars':{
+    const count=courses().reduce((n,c)=>n+(kind==='review'?summary(c).due.filter(v=>v<=Date.now()).length:summary(c).stars),0)
+    return `<a class="w-inner" data-open="${kind}" href="#/${kind}">${label(specs[kind][1],title(w))}<strong>${count}<small>${kind==='review'?'項目':'件'}</small></strong><span class="w-detail">一覧を開く ${I('right',14)}</span></a>`
+   }
+  }
+ }
+ function controls(w,index){
+  const tool=(name,attr,icon,disabled=false)=>`<button aria-label="${name}" title="${name}" ${attr} ${disabled?'disabled':''}>${I(icon,18)}</button>`
+  return `<div class="w-tools">
+   ${tool('ホームから外す','data-remove','minus')}
+   <span data-handle title="ドラッグで移動">${I('grip',19)}</span>
+   <div>${tool('前に移動','data-move="-1"','left',!index)}
+    ${tool(w.size===1?'横長にする':'小さくする','data-resize',w.size===1?'expand':'shrink')}
+    ${tool('後ろに移動','data-move="1"','right',index===widgets.length-1)}</div></div>`
+ }
+ function markup(){
+  return widgets.map((w,i)=>`<section class="home-widget w-${w.kind} size-${w.size}" data-id="${w.id}" data-kind="${w.kind}" aria-label="${title(w)}">
+   <div class="w-body" ${editing?'inert':''}>${content(w)}</div>${editing?controls(w,i):''}</section>`).join('')
+ }
+ function render(focus,scroll=false){
+  const board=$('#widgets')
+  if(!board)return
+  if(drag)stopDrag()
+  const before=new Map([...board.children].map(el=>[el.dataset.id,el.getBoundingClientRect()]))
+  board.innerHTML=markup()
+  syncTimer(shownTimer)
+  if(!reduceMotion.matches)for(const node of board.children){
+   const old=before.get(node.dataset.id),next=node.getBoundingClientRect()
+   if(!old)node.animate([{opacity:0,transform:'scale(.94)'},{opacity:1,transform:'none'}],{duration:210})
+   else if(old.x!==next.x||old.y!==next.y)node.animate([{transform:`translate(${old.x-next.x}px,${old.y-next.y}px)`},{transform:'none'}],{duration:230,easing:'ease-out'})
+  }
+  if(focus){
+   const el=board.querySelector('[data-id="'+focus+'"]')
+   if(scroll)el?.scrollIntoView({block:'nearest',behavior:reduceMotion.matches?'instant':'smooth'})
+   el?.querySelector('[data-resize]')?.focus({preventScroll:true})
+  }
+ }
+ function save(id,scroll=false){
+  try{localStorage.setItem(key,JSON.stringify(widgets))}
+  catch{warn('ホームの配置を保存できませんでした。変更はこの画面だけに反映されます。')}
+  render(id,scroll)
+ }
+ function toggleEdit(active=!editing){
+  editing=active
+  document.body.classList.toggle('arranging',editing)
+  const toggle=$('[data-hub="layout"]')
+  toggle.innerHTML=editing?I('check',19)+'完了':I('sort',21)
+  toggle.setAttribute('aria-label',editing?'編集を完了':'ホームを編集')
+  toggle.title=toggle.getAttribute('aria-label')
+  toggle.setAttribute('aria-pressed',String(editing))
+  onEdit(editing)
+  render()
+ }
+ function gallery(){
+  const rows=Object.entries(specs).map(([kind,[name,icon,help,,color]])=>{
+   const added=!repeatable(kind)&&widgets.some(w=>w.kind===kind)
+   return `<button data-hub="widget-add:${kind}" class="widget-option" ${added?'disabled':''}>
+    <span class="badge color${color}">${I(icon,22)}</span><span><b>${name}</b><small>${help}</small></span>
+    ${added?'<small>追加済み</small>':I('plus',20)}</button>`
+  }).join('')
+  popup('ホームに追加',`<div class="widget-options">
+  <button class="widget-option add-shortcut" data-hub="add"><span class="badge color0">${I('link',22)}</span><span><b>Webショートカット</b><small>好きなサイトをアプリに追加</small></span>${I('right',19)}</button>
+  <h3>ウィジェット</h3>${rows}</div>`)
+  $('dialog').scrollTop=0
+ }
+ function place(w){
+  $('dialog').close()
+  widgets.push(w)
+  save(w.id,true)
+  notify(title(w)+'を追加しました')
+ }
+ function configure(w,initial=false){
+  const memo=w.kind==='memo'
+  const later=shift(iso(new Date()),7)
+  const fields=memo?`<label>内容<textarea rows="4" maxlength="500" name="memo" placeholder="今日の目標など">${e(w.text||'')}</textarea></label>`:
+    `<label>予定名<input name="event" maxlength="35" placeholder="例　期末試験" value="${e(w.name||'')}" required></label>
+    <fieldset><legend>日付</legend>${(w.date||later).split('-').map((v,i)=>`<label><input name="date" aria-label="${'年月日'[i]}" inputmode="numeric" maxlength="${i?2:4}" value="${v}" required>${'年月日'[i]}</label>`).join('')}</fieldset>`
+  popup(title(w),`<form class="w-config">${fields}<p class="fail" role="alert"></p>
+   <button class="primary" type="submit">${initial?'ホームに追加':'保存'}</button></form>`)
+  const form=$('.w-config')
+  form.querySelector('textarea,input').focus()
+  form.onsubmit=event=>{
+   event.preventDefault()
+   const f=new FormData(form)
+   if(memo)w.text=f.get('memo').trim()
+   else{
+    const date=f.getAll('date').map(v=>v.trim().normalize('NFKC').padStart(2,'0')).join('-')
+    const name=f.get('event').trim()
+    if(!name||!/^\d{4}-\d\d-\d\d$/.test(date)||iso(new Date(date+'T12:00:00'))!==date){
+     form.querySelector('.fail').textContent='予定名と実際にある日付を入力してください。'
+     return
+    }
+    Object.assign(w,{name,date})
+   }
+   if(initial)return place(w)
+   $('dialog').close()
+   save(w.id)
+  }
+ }
+ function syncTimer(timer){
+  shownTimer=timer
+  const el=$('.w-timer')
+  if(!el)return
+  const view=timerView(timer)
+  const strong=el.querySelector('strong')
+  strong.textContent=view.value
+  strong.classList.toggle('w-long',view.value.length>6)
+  el.querySelector('.w-label span').textContent=view.label
+  el.style.setProperty('--progress',view.progress)
+  const toggle=el.querySelector('[data-quick="toggle"]')
+  if(toggle.dataset.state!==view.action){
+   toggle.dataset.state=view.action
+   toggle.innerHTML=I(view.action==='open'?'arrow':view.action,17,view.action!=='open')
+   toggle.setAttribute('aria-label',({open:'終了したタイマーを開く',pause:'一時停止',play:'計測開始・再開'})[view.action])
+  }
+  for(const button of el.querySelectorAll('[data-quick]:not([data-quick="toggle"])')){
+   button.hidden=!!timer?.day
+   button.disabled=button.dataset.quick==='less'?timer?.duration===0:timer?.duration>=57600
+  }
+ }
+ async function quick(action){
+  if(busy)return
+  if(timerView(shownTimer).action==='open')return $('.w-timer-link').click()
+  busy=true
+  try{
+   if(action==='toggle')await toggleTimer(shownTimer)
+   else await adjustTimer(shownTimer,action==='more'?15:-15)
+  }catch(error){notify(error.message)}
+  finally{busy=false;refreshTime()}
+ }
+ function undo(){
+  if(!removed)return
+  const {w,index}=removed
+  clearTimeout(undoTimer)
+  $('#w-undo')?.remove()
+  removed=null
+  if(repeatable(w.kind)||!widgets.some(x=>x.kind===w.kind)){
+   widgets.splice(index,0,w)
+   save(w.id,true)
+  }
+ }
+ function remove(index){
+  const [w]=widgets.splice(index,1)
+  removed={w,index}
+  save()
+  clearTimeout(undoTimer)
+  $('#w-undo')?.remove()
+  $('#widgets').insertAdjacentHTML('afterend',`<div id="w-undo" role="status">ホームから外しました<button data-undo>元に戻す</button></div>`)
+  undoTimer=setTimeout(()=>{$('#w-undo')?.remove();removed=null},7000)
+ }
+ function move(from,to){
+  if(from===to||from<0||to<0||to>=widgets.length)return
+  const [w]=widgets.splice(from,1)
+  widgets.splice(to,0,w)
+  save(w.id,true)
+ }
+ function action(cmd,val){
+  if(cmd==='layout')toggleEdit()
+  else if(cmd==='widgets')gallery()
+  else if(cmd==='widget-add'&&Object.hasOwn(specs,val)){
+   if(!repeatable(val)&&widgets.some(x=>x.kind===val))return
+   const w=newItem(val)
+   if(repeatable(val))configure(w,true)
+   else place(w)
+  }else return false
+  return true
+ }
+ document.addEventListener('click',ev=>{
+  if(!$('#widgets'))return
+  if(ev.target.closest('[data-undo]'))return undo()
+  const node=ev.target.closest('.home-widget')
+  if(!node)return
+  const index=widgets.findIndex(w=>w.id===node.dataset.id),w=widgets[index]
+  const b=ev.target.closest('button')
+  if(!b||!w)return
+  const d=b.dataset
+  if(d.quick)return quick(d.quick)
+  if(b.hasAttribute('data-config'))return configure(w)
+  if(!editing)return
+  if(d.move)return move(index,index+Number(d.move))
+  if(b.hasAttribute('data-resize')){w.size=3-w.size;save(w.id,true)}
+  if(b.hasAttribute('data-remove'))remove(index)
+ })
+ document.addEventListener('keydown',ev=>{
+  if(!$('#widgets')||!editing||$('dialog').open)return
+  if(ev.key==='Escape')toggleEdit(false)
+ })
+ function stopDrag(commit=false){
+  clearTimeout(press)
+  if(!drag)return
+  const {node,target,frame}=drag
+  cancelAnimationFrame(frame)
+  drag=null
+  node.style.transform=''
+  node.classList.remove('dragging')
+  target?.classList.remove('drop-spot')
+  if(target&&commit)move(widgets.findIndex(w=>w.id===node.dataset.id),widgets.findIndex(w=>w.id===target.dataset.id))
+ }
+ document.addEventListener('pointerdown',ev=>{
+  const node=ev.target.closest('.home-widget')
+  if(!node||!ev.isPrimary||ev.button!==0||ev.target.closest('[data-quick]'))return
+  const start={node,x:ev.clientX,y:ev.clientY,pointer:ev.pointerId}
+  if(!editing){
+   drag=start
+   press=setTimeout(()=>{drag=null;toggleEdit(true)},550)
+   return
+  }
+  if(!ev.target.closest('[data-handle]'))return
+  ev.preventDefault()
+  node.setPointerCapture(ev.pointerId)
+  node.classList.add('dragging')
+  drag={...start,main:$('main'),offset:$('main').scrollTop}
+ })
+ // Keep the grabbed widget under the pointer while scrolling a long home.
+ function paintDrag(){
+  const {node,main,clientX,clientY,x,y,offset}=drag
+  const bounds=main.getBoundingClientRect()
+  const step=clientY>bounds.bottom-34?8:clientY<bounds.top+34?-8:0
+  if(step)main.scrollTop+=step
+  node.style.transform=`translate(${clientX-x}px,${clientY-y+main.scrollTop-offset}px) scale(.97)`
+  drag.target?.classList.remove('drop-spot')
+  const at=Math.max(bounds.top+4,Math.min(bounds.bottom-4,clientY))
+  drag.target=document.elementFromPoint(clientX,at)?.closest('.home-widget:not(.dragging)')
+  drag.target?.classList.add('drop-spot')
+  if(step)drag.frame=requestAnimationFrame(paintDrag)
+ }
+ document.addEventListener('pointermove',ev=>{
+  if(!drag||drag.pointer!==ev.pointerId)return
+  const dx=ev.clientX-drag.x,dy=ev.clientY-drag.y
+  if(!editing){if(Math.abs(dx)+Math.abs(dy)>9)stopDrag();return}
+  cancelAnimationFrame(drag.frame)
+  drag.clientX=ev.clientX;drag.clientY=ev.clientY
+  paintDrag()
+ })
+ document.addEventListener('pointerup',()=>stopDrag(true))
+ document.addEventListener('pointercancel',()=>stopDrag())
+ window.addEventListener('blur',()=>stopDrag())
+ document.addEventListener('contextmenu',ev=>{if(ev.target.closest('.home-widget'))ev.preventDefault()})
+ window.addEventListener('storage',ev=>{
+  if(!$('#widgets'))return
+  if(ev.key===key){widgets=load();removed=null;$('#w-undo')?.remove()}
+  if(ev.key===key||ev.key===KEY)render()
+ })
+ function tick(){
+  if(document.hidden)return
+  const now=new Date()
+  if(displayDate!==iso(now)||displayDay!==today()){
+   displayDay=today();displayDate=iso(now)
+   render()
+  }
+  const time=$('#hub-time')
+  if(time&&time.textContent!==timeFormat.format(now))time.textContent=timeFormat.format(now)
+ }
+ return {
+  mount(){
+   editing=false
+   widgets=load()
+   displayDate=iso(new Date());displayDay=today()
+   return `<div class="widget-grid" id="widgets">${markup()}</div>`
+  },
+  leave(){stopDrag();clearTimeout(undoTimer);removed=null;editing=false;document.body.classList.remove('arranging')},
+  action,syncTimer,tick,render
+ }
+}

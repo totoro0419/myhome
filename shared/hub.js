@@ -1,11 +1,10 @@
+import {createWidgets} from './widgets.js'
 import {KEY,today,fmt,clock,bounded,elapsedMs,signalEnd} from './study-clock.js'
 import catalog from '../catalog.js'
 import {icon as I} from './icons.js'
 const $=s=>document.querySelector(s)
 const e=s=>String(s??'').replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;').replaceAll('"','&quot;').replaceAll("'","&#39;")
 const storage='myhome.launcher.v1'
-const dayFormat=new Intl.DateTimeFormat('ja-JP',{month:'long',day:'numeric',weekday:'long'})
-const clockFormat=new Intl.DateTimeFormat('ja-JP',{hour:'2-digit',minute:'2-digit',hourCycle:'h23'})
 const read=(key,fallback)=>{try{return JSON.parse(localStorage.getItem(key))||fallback}catch{return fallback}}
 const prefs=()=>read(storage,{pins:[],links:[],recent:{}})
 const validURL=value=>{try{const u=new URL(value);return !u.username&&!u.password&&['https:','http:'].includes(u.protocol)}catch{return false}}
@@ -41,6 +40,7 @@ function updateTime(){
  tickStatus(ledger?.timer)
 }
 function tickStatus(timer){
+ if(screen==='home')widgets.syncTimer(timer)
  const badge=$('.study-live')
  if(!badge)return
  badge.hidden=!timer?.day
@@ -59,7 +59,10 @@ function tickStatus(timer){
 // Keep the active session in memory. Only read storage again on a navigation,
 // a change in a different tab, or when a suspended document becomes visible.
 window.addEventListener('storage',e=>{if(e.key===KEY||!e.key)updateTime()})
-window.addEventListener('pageshow',updateTime)
+window.addEventListener('pageshow',event=>{
+ if(event.persisted&&screen==='home'){refresh();repaint();widgets.render()}
+ updateTime()
+})
 document.addEventListener('visibilitychange',updateTime)
 function timeRecord(){
  if(!tracker)return ''
@@ -97,6 +100,8 @@ function summary(c){
 }
 export function leaveHub(){
  clearInterval(updateTimer)
+ widgets.leave()
+ $('#launcher-dock').replaceChildren()
  document.body.classList.remove('hub','launch-home')
  screen=null
 }
@@ -108,6 +113,9 @@ export function courseHeader(c,route){
  <div class="tools">${timeLink()}<a href="#${c.id}/search" aria-label="教材を検索" class="icon">${I('search')}</a><a href="#${c.id}/stars" aria-label="この教材のしおり" class="icon">${I('save')}</a></div></div>`
 }
 function header(){
+ if(screen==='home')return `<div class="wrap">${homeLink}<div class="tools">${timeLink()}
+  ${button('layout',I('sort',21),'icon circle','ホームを編集','aria-pressed="false"')}
+  ${button('widgets',I('plus',23),'icon circle','ウィジェットを追加')}</div></div>`
  return `<div class="wrap">${homeLink}<div class="tools">${timeLink()}${screen==='home'?'<a href="#/apps" class="nav-apps">'+I('tiles',18)+'アプリ一覧</a>':'<a href="#/" class="nav-apps">'+I('home',18)+'ホーム</a>'}${screen==='apps'?'':button('add',I('plus',21),'icon circle','アプリを追加')}</div></div>`
 }
 function match(term){
@@ -136,32 +144,25 @@ function appIcon(c){
 }
 function quickApps(){
  const limit=Math.max(8,state.pins.length)
- return `<div class="row area-head"><h2>マイアプリ</h2><div class="actions">
- ${button('edit',edit?I('check',17)+'完了':I('pin',16)+'固定','text','','aria-pressed="'+edit+'"')}
- ${all.length>limit?'<a href="#/apps" class="text">すべて見る'+I('right',15)+'</a>':''}</div></div>
- ${edit?'<p class="muted">先頭に固定するアプリを選択してください。固定していないものは最近開いた順です。</p>':''}
- <div class="launch-grid">${all.slice(0,limit).map(appIcon).join('')}${edit?'<a class="launcher-icon" href="#/apps"><span class="new-icon">'+I('tiles',25)+'</span>一覧で選ぶ</a>':button('add','<span class="new-icon">'+I('plus',26)+'</span>追加','launcher-icon','アプリを追加')}</div>`
+ return `${edit?'<p class="pin-help">'+I('pin',15)+'アイコンを押して先頭に固定</p>':''}
+ <div class="launch-grid">${all.slice(0,limit).map(appIcon).join('')}${edit?'<a class="launcher-icon" href="#/apps"><span class="new-icon">'+I('tiles',25)+'</span>一覧で選ぶ</a>':button('widgets','<span class="new-icon">'+I('plus',26)+'</span>追加','launcher-icon','ホームに追加')}</div>`
 }
-function entryCard(c){
- const s=summary(c),progress=c.count?Math.min(100,Math.floor(100*s.count/c.count)):0
- return `<article class="resume-card">
- <div class="resume-heading"><span>${e(area(c))}</span>${s.active?'<small>中断中</small>':''}</div>
- ${launch(c,e(c.title),'resume-link')}
- <div class="resume-status">${s.active?e(s.active.mode)+'　'+s.active.index+' / '+s.active.total+' 問':c.topics.length+'分野'+(c.questions?'　'+c.questions+'問':'')}</div>
- <div class="resume-foot"><div><small>習得 ${s.count}${c.count?' / '+c.count:''} 項目</small>${c.count?`<span class="bar"><b style="width:${progress}%"></b></span>`:''}</div>
- <a href="#${c.id}/${s.active?'run':s.last?'read/'+encodeURIComponent(s.last):'home'}" class="primary">${s.active?'再開する':s.last?'前回の解説':'教材を開く'} ${I('arrow',17)}</a></div></article>`
-}
-function home(){
+function rankedCourses(){
  const courses=all.filter(c=>c.type==='course').sort((a,b)=>{
   const score=c=>(summary(c).active?1e14:0)+(state.recent[c.id]||summary(c).at)
   return score(b)-score(a)
  })
- const now=new Date()
- return `<section class="panorama"><img src="shared/plane.svg" alt=""><div class="timebox"><h1 id="hub-time">${clockFormat.format(now)}</h1><p id="hub-day">${dayFormat.format(now)}</p></div>
- <div class="lookup">${finder('quick-query','アプリ・教科・単元を検索')}<div id="quick-list" class="suggest" hidden></div></div></section>
- <section id="quick-apps">${quickApps()}</section>
- ${courses.length?`<section><div class="row area-head"><h2>${courses.some(c=>summary(c).active||summary(c).at||summary(c).last)?'学習を続ける':'学習教材'}</h2><a class="text" href="#/apps?type=course">教材一覧${I('right',15)}</a></div>
- <div class="resume-grid">${courses.slice(0,3).map(entryCard).join('')}</div></section>`:''}`
+ return courses
+}
+const widgets=createWidgets({
+ e,tracker,summary,courses:rankedCourses,refreshTime:updateTime,
+ warn:msg=>showWarning(msg),notify:msg=>feedback(msg),popup:(...args)=>showPopup(...args),
+ onEdit:active=>{edit=active;refresh();repaint()}
+})
+function home(){
+ $('#launcher-dock').innerHTML=`<div class="lookup">${finder('quick-query','アプリ・教材を検索')}<div id="quick-list" class="suggest" hidden></div></div>
+ <a class="drawer-button" aria-label="アプリ一覧" title="アプリ一覧" href="#/apps">${I('drawer',23)}</a>`
+ return `<h1 class="sr">MyHome</h1>${widgets.mount()}<section id="quick-apps" aria-label="マイアプリ">${quickApps()}</section>`
 }
 function grid(){
  const list=match(query).filter(c=>!group||c.subject===group||group==='@course'&&c.type==='course')
@@ -245,6 +246,7 @@ document.addEventListener('click',ev=>{
  const b=ev.target.closest('[data-hub]')
  if(!b)return
  const [action,...tail]=b.dataset.hub.split(':'),val=tail.join(':')
+ if(screen==='home'&&widgets.action(action,val))return
  if(action==='switch')return switchApps()
  if(action==='add'||action==='modify')return editLink(val)
  if(action==='remove')return showPopup('ショートカットを削除しますか？',`<p>このブラウザのホームと一覧からリンクを外します。リンク先のアプリには影響しません。</p><div class="row">${button('modify:'+val,'戻る','soft')}${button('delete:'+val,'削除する','primary')}</div>`)
@@ -257,7 +259,6 @@ document.addEventListener('click',ev=>{
  }
  if(action==='group')group=val
  if(action==='clear')resetSearch()
- if(action==='edit')edit=!edit
  if(action==='pin'){
   const pinned=state.pins.includes(val)
   state.pins=pinned?state.pins.filter(id=>id!==val):[...state.pins,val]
@@ -295,6 +296,7 @@ document.addEventListener('focusin',ev=>{
 window.addEventListener('storage',ev=>{
  if(ev.key?.startsWith('myhome.summary.'))summaries.delete(ev.key.slice('myhome.summary.'.length))
  if(screen&&ev.key===storage){refresh();repaint()}
+ if(screen==='home'&&ev.key?.startsWith('myhome.summary.'))widgets.render()
 })
 export function initHub(popup,notify,warn){showPopup=popup;feedback=notify;showWarning=warn}
 export function showHub(path){
@@ -308,15 +310,11 @@ export function showHub(path){
  refresh()
  if(screen==='home'){
   document.body.classList.add('launch-home')
-  updateTimer=setInterval(()=>{
-    const now=new Date()
-    $('#hub-time').textContent=clockFormat.format(now)
-    $('#hub-day').textContent=dayFormat.format(now)
-  },1000)
+  updateTimer=setInterval(widgets.tick,1000)
  }
  $('header').innerHTML=header()
  $('main').innerHTML=screen==='home'?home():screen==='apps'?library():overview()
  updateTime()
  document.title=screen==='home'?'MyHome':$('h1').textContent+' · MyHome'
- scrollTo(0,0);$('main').focus({preventScroll:true})
+ scrollTo(0,0);$('main').scrollTop=0;$('main').focus({preventScroll:true})
 }
