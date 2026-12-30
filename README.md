@@ -33,3 +33,7 @@
 
 - Node.js 24 で `node tests/verify.mjs` を実行。問題番号、語群、正答、習得判定、模試の分布を検査。
 - Playwright と Chromium を用意し、ローカルサーバー起動後に `python tests/flow.py http://localhost:8000` を実行。全問の正答入力、カード、復習、模試の中断・再開・提出と時間切れ、端末間の記録移行を検査。
+
+## GitHub Pages
+
+公開先は https://totoro0419.github.io/myhome/ 。main へのプッシュ時に .github/workflows/pages.yml が検査を実行し、合格した静的ファイルを GitHub Pages にデプロイする。新しい教科を追加した場合は Stage site の対象にも含める。
