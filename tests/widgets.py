@@ -131,6 +131,37 @@ def check(browser, base):
     expect(find('.w-countdown')).to_contain_text('模試')
     expect(find('.month-days [aria-current="date"]')).to_have_count(1)
     check_widths()
+
+    # With a long home screen, the dock stays in reach. Visiting an app must
+    # not shift the shortcuts under the user's fingers. Only edits change order.
+    page.set_viewport_size({'width': 360, 'height': 740})
+    icons = find('.launcher-icon[data-open]')
+    def apps():
+        return icons.evaluate_all('els => els.map(el => el.dataset.open)')
+    page.set_viewport_size({'width': 640, 'height': 320})
+    assert find('main').bounding_box()['y'] >= find('header').bounding_box()['height']
+    expect(icons.nth(4)).to_be_in_viewport(ratio=1)
+    page.set_viewport_size({'width': 360, 'height': 740})
+    original = apps()
+    assert len(original) >= 5
+    for position in ('0', 'el.scrollHeight'):
+        find('main').evaluate(f'el => el.scrollTop = {position}')
+        expect(icons.first).to_be_in_viewport(ratio=1)
+        expect(icons.nth(4)).to_be_in_viewport(ratio=1)
+    find('.launcher-icon[data-open="history"]').tap()
+    expect(find('#study-today')).to_be_visible()
+    find('header .brand').tap()
+    expect(widgets).to_have_count(10)
+    assert apps() == original
+    layout.tap()
+    find('[data-hub="order"]').tap()
+    find('[data-hub="move-up:1"]').tap()
+    find('dialog[open] [data-do="close"]').first.tap()
+    layout.tap()
+    page.reload()
+    expect(icons).to_have_count(len(original))
+    assert apps() == [original[1], original[0], *original[2:]]
+
     # The timer widget actually controls the original session and shares credit.
     page.clock.install(time='2026-12-30T10:00:00+09:00')
     toggle = find('[data-quick="toggle"]')
@@ -147,19 +178,42 @@ def check(browser, base):
     expect(find(".w-timer-link")).to_contain_text("残り")
     page.clock.fast_forward(800_000)
     expect(find('.w-timer-link')).to_contain_text('タイマー終了')
-    toggle.tap()
-    expect(find('#timerAdd')).to_be_visible()
-    find('#timerAdd').tap()
-    find('header .brand').tap()
+    credit = find('[data-quick="credit"]')
+    expect(toggle).to_be_hidden()
+    expect(credit).to_have_text('15分を記録')
+    credit.dblclick()
+    expect(credit).to_be_hidden()
     expect(find('.w-study strong')).to_contain_text('15分')
+    expect(find('.study-live')).to_be_hidden()
+    for delta, total in [(30, 45), (-15, 30), (15, 45)]:
+        find(f'.w-study [data-log="{delta}"]').tap()
+        expect(find('.w-study strong')).to_contain_text(f'{total}分')
+
+    find('#toast [data-log-undo]').tap()
+    expect(find('.w-study strong')).to_contain_text('30分')
+    find('.w-study [data-log="15"]').tap()
+    expect(find('.w-study strong')).to_contain_text('45分')
 
     # Home editing must not intercept launcher search or app navigation.
     query = find('#quick-query')
     query.fill('勉強タイマー')
     find('#quick-list [data-open="study-time"]').tap()
-    expect(find('#timeSlider')).to_be_visible()
+    expect(find('#timeSlider')).to_have_value('45')
     find('header .brand').tap()
     expect(widgets).to_have_count(10)
+    # New shortcuts have a place on the dock without hiding the old ones.
+    find('header [data-hub="widgets"]').tap()
+    find('dialog[open] [data-hub="add"]').tap()
+    find('#link-editor [name="title"]').fill('練習用リンク')
+    find('#link-editor [name="href"]').fill('https://example.org/')
+    find('#link-editor [type="submit"]').tap()
+    expect(icons).to_have_count(len(original)+1)
+    expect(icons.first).to_have_attribute('href', 'https://example.org/')
+    expect(icons.nth(5)).not_to_be_in_viewport()
+    find('[data-hub="page:1"]').tap()
+    expect(icons.nth(5)).to_be_in_viewport(ratio=1)
+    find('[data-hub="page:0"]').tap()
+    expect(icons.first).to_be_in_viewport(ratio=1)
     find('.launcher-icon[data-open="adjectives"]').tap()
     expect(find('main a[href="#adjectives/book"]').first).to_be_visible()
     assert not errors, errors

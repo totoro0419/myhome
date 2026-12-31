@@ -1,11 +1,11 @@
 import {icon as I} from './icons.js'
 import {today,iso,bounded,fmt,KEY} from './study-clock.js'
-import {timerView,toggleTimer,adjustTimer} from './home-timer.js'
+import {timerView,toggleTimer,adjustTimer,resetTimer,logStudy,undoStudy,creditTimer,creditMinutes} from './home-timer.js'
 
 const key='myhome.widgets.v1'
 const specs={
  clock:['時計','time','日付と現在時刻',2,0],
- study:['今日の学習時間','chart','今日の合計と直近7日間',1,3],
+ study:['今日の学習時間','chart','ホームから15分・30分を記録',1,3],
  timer:['勉強タイマー','stopwatch','ホームから開始・一時停止',1,4],
  course:['学習の続き','book','前回の教材や中断した演習へ',2,0],
  week:['週間グラフ','bars','直近7日間の合計と日別の記録',2,5],
@@ -52,7 +52,7 @@ export function createWidgets({e,popup,warn,notify,courses,summary,tracker,refre
    <span class="w-course-main"><span class="w-kicker">${e(c.subject)} · ${s.active?'学習を再開':s.last?'前回の解説':e(c.category||'教材')}</span>
    <b>${e(c.title)}</b><span class="w-detail">${description}</span>
    <span class="w-rule"><i style="width:${percent}%"></i></span></span>
-   <span class="w-next">${I('right',19)}</span></a>`
+   <span class="w-next">${s.active?'再開':s.last?'続き':'開く'}${I('right',15)}</span></a>`
  }
  function chart(week){
   let data
@@ -67,7 +67,42 @@ export function createWidgets({e,popup,warn,notify,courses,summary,tracker,refre
    return `<span title="${text}" aria-label="${text}"><i style="height:${Math.max(7,n/max*100)}%"></i><small>${'日月火水木金土'[d.getDay()]}</small></span>`
   }).join('')
   const total=week?values.reduce((a,b)=>a+b,0):values[6]
-  return `<a class="w-inner" href="${tracker.href}#record" data-open="${tracker.id}"><span>${label(week?'bars':'chart',week?'直近7日間':'今日の学習時間')}${duration(Math.round(total*60)/60)}</span><span class="w-bars">${bars}</span></a>`
+  const heading=`<span>${label(week?'bars':'chart',week?'直近7日間':'今日の学習時間')}${duration(Math.round(total*60)/60)}</span>`
+  const route=`${tracker.href}#record`
+  if(week)return `<a class="w-inner" href="${route}" data-open="${tracker.id}">${heading}<span class="w-bars">${bars}</span></a>`
+  return `<div class="w-inner">
+   <a class="log-link" href="${route}" data-open="${tracker.id}">${heading}${I('right',15)}</a>
+   <div class="log-buttons">${[-15,15,30].map(v=>`<button data-log="${v}" aria-label="${Math.abs(v)}分${v<0?'減らす':'記録'}" ${v<0?!total?'disabled':'':total>=960?'disabled':''}>${v<0?'−':'＋'}${Math.abs(v)}</button>`).join('')}</div>
+  </div>`
+ }
+ function timerMarkup(){
+  return `<div class="w-inner"><a class="w-timer-link" data-open="${tracker.id}" href="${tracker.href}#timer"><span class="w-label">${I('stopwatch',17)}<span></span>${I('right',15)}</span><strong></strong></a>
+   <div class="w-timer-controls"><button data-quick="less" aria-label="15分減らす">−15</button>
+    <button data-quick="toggle"></button><button data-quick="more" aria-label="15分増やす">＋15</button>
+    <button data-quick="credit" hidden></button>
+    <button data-quick="reset" aria-label="リセット" title="リセット" hidden>${I('reset',19)}</button>
+    <button data-quick="discard" hidden>リセット</button><button data-quick="cancel" hidden>戻る</button>
+   </div></div>`
+ }
+ function openSession(){
+  popup('勉強タイマー',`<div class="quick-session">
+   <section class="w-timer">${timerMarkup()}</section>
+   <section class="w-study">${chart(false)}</section>
+   <p class="session-message" role="status"></p>
+   <div class="row"><a class="text" href="${tracker.href}#timer" data-open="${tracker.id}">詳細を開く ${I('right',16)}</a><button class="soft" data-do="close">教材に戻る</button></div></div>`)
+  const dialog=$('dialog')
+  const openedDay=today()
+  const dayCheck=setInterval(()=>{
+   if(openedDay!==today()){
+    refreshTotals()
+    clearInterval(dayCheck)
+   }
+  },1000)
+  dialog.addEventListener('close',()=>{
+   clearInterval(dayCheck)
+   if(!dialog.open&&dialog.querySelector('.quick-session'))dialog.replaceChildren()
+  },{once:true})
+  refreshTime()
  }
  function calendar(){
   const now=new Date(),m=now.getMonth(),y=now.getFullYear(),first=new Date(y,m,1).getDay()
@@ -79,9 +114,7 @@ export function createWidgets({e,popup,warn,notify,courses,summary,tracker,refre
   switch(kind){
    case 'clock':return `<div class="w-inner"><img src="shared/plane.svg" alt=""><time id="hub-time">${timeFormat.format(new Date())}</time><span id="hub-day">${dayFormat.format(new Date())}</span></div>`
    case 'study':case 'week':return chart(kind==='week')
-   case 'timer':return `<div class="w-inner"><a class="w-timer-link" data-open="${tracker.id}" href="${tracker.href}#timer"><span class="w-label">${I('stopwatch',17)}<span></span></span><strong></strong></a>
-   <div class="w-timer-controls"><button data-quick="less" aria-label="15分減らす">${I('minus',16)}</button>
-   <button data-quick="toggle"></button><button data-quick="more" aria-label="15分増やす">${I('plus',16)}</button></div></div>`
+   case 'timer':return timerMarkup()
    case 'course':return courseWidget()
    case 'calendar':return calendar()
    case 'memo':return `<button class="w-inner" data-config>${label('edit','メモ')}<span class="memo-body">${e(w.text||'タップして入力')}</span></button>`
@@ -135,7 +168,7 @@ export function createWidgets({e,popup,warn,notify,courses,summary,tracker,refre
   editing=active
   document.body.classList.toggle('arranging',editing)
   const toggle=$('[data-hub="layout"]')
-  toggle.innerHTML=editing?I('check',19)+'完了':I('sort',21)
+  toggle.innerHTML=editing?I('check',19)+'完了':I('edit',16)+'編集'
   toggle.setAttribute('aria-label',editing?'編集を完了':'ホームを編集')
   toggle.title=toggle.getAttribute('aria-label')
   toggle.setAttribute('aria-pressed',String(editing))
@@ -143,8 +176,9 @@ export function createWidgets({e,popup,warn,notify,courses,summary,tracker,refre
   render()
  }
  function gallery(){
-  const rows=Object.entries(specs).map(([kind,[name,icon,help,,color]])=>{
-   const added=!repeatable(kind)&&widgets.some(w=>w.kind===kind)
+  const has=kind=>!repeatable(kind)&&widgets.some(w=>w.kind===kind)
+  const rows=Object.entries(specs).sort(([a],[b])=>Number(has(a))-Number(has(b))).map(([kind,[name,icon,help,,color]])=>{
+   const added=has(kind)
    return `<button data-hub="widget-add:${kind}" class="widget-option" ${added?'disabled':''}>
     <span class="badge color${color}">${I(icon,22)}</span><span><b>${name}</b><small>${help}</small></span>
     ${added?'<small>追加済み</small>':I('plus',20)}</button>`
@@ -190,33 +224,104 @@ export function createWidgets({e,popup,warn,notify,courses,summary,tracker,refre
  }
  function syncTimer(timer){
   shownTimer=timer
-  const el=$('.w-timer')
+  const el=$('dialog[open] .w-timer')||$('#widgets .w-timer')
   if(!el)return
   const view=timerView(timer)
   const strong=el.querySelector('strong')
   strong.textContent=view.value
   strong.classList.toggle('w-long',view.value.length>6)
-  el.querySelector('.w-label span').textContent=view.label
+  const confirm=el.dataset.discard===JSON.stringify(timer??null)
+  if(!confirm)delete el.dataset.discard
+  const past=timer?.day&&timer.day!==today()
+  const heading=past&&view.action==='open'?timer.day.slice(5).replace('-','/')+'の分':view.label
+  el.querySelector('.w-label span').textContent=confirm?'記録せず終了？':heading
   el.style.setProperty('--progress',view.progress)
   const toggle=el.querySelector('[data-quick="toggle"]')
-  if(toggle.dataset.state!==view.action){
+  const credit=el.querySelector('[data-quick="credit"]')
+  const done=view.action==='open'
+  if(toggle.dataset.state!==view.action||toggle.dataset.active!==String(!!timer?.day)){
    toggle.dataset.state=view.action
-   toggle.innerHTML=I(view.action==='open'?'arrow':view.action,17,view.action!=='open')
-   toggle.setAttribute('aria-label',({open:'終了したタイマーを開く',pause:'一時停止',play:'計測開始・再開'})[view.action])
+   toggle.dataset.active=String(!!timer?.day)
+   const running=view.action==='pause'
+   toggle.innerHTML=I(running?'pause':'play',16,true)+(timer?.day?(running?'一時停止':'再開'):'')
+   toggle.setAttribute('aria-label',running?'一時停止':timer?.day?'再開':'計測開始')
   }
-  for(const button of el.querySelectorAll('[data-quick]:not([data-quick="toggle"])')){
+  toggle.hidden=done||confirm
+  credit.hidden=!done||confirm
+  el.querySelector('[data-quick="reset"]').hidden=confirm||!timer?.day||(!done&&timer.startedAt!==null)
+  el.querySelector('[data-quick="cancel"]').hidden=!confirm
+  el.querySelector('[data-quick="discard"]').hidden=!confirm
+  if(done){
+   const minutes=creditMinutes(timer)
+   credit.textContent=minutes?minutes+'分を記録':'加算せず終了'
+  }
+  for(const button of el.querySelectorAll('[data-quick="less"],[data-quick="more"]')){
    button.hidden=!!timer?.day
    button.disabled=button.dataset.quick==='less'?timer?.duration===0:timer?.duration>=57600
   }
  }
- async function quick(action){
+ function report(message,undoLog){
+  const status=$('dialog[open] .session-message')
+  if(status)status.textContent=message
+  else notify(message)
+  if(undoLog){
+   const button=document.createElement('button')
+   button.dataset.logUndo=''
+   button.textContent='元に戻す'
+   button.onclick=async()=>{
+    if(busy)return
+    busy=true
+    try{
+     const {total}=await undoStudy(undoLog)
+     refreshTotals()
+     report('元に戻しました　合計 '+fmt(total))
+    }catch(error){report(error.message)}
+    finally{busy=false;refreshTime()}
+   }
+   const box=status||$('#toast')
+   box.append(button)
+  }
+ }
+ function refreshTotals(){
+  for(const el of document.querySelectorAll('#widgets .w-study .w-body,dialog[open] .w-study')){
+   const focus=el.querySelector('[data-log]:focus')?.dataset.log
+   el.innerHTML=chart(false)
+   if(focus)el.querySelector('[data-log="'+focus+'"]')?.focus({preventScroll:true})
+  }
+  const chartBody=$('#widgets .w-week .w-body')
+  if(chartBody)chartBody.innerHTML=chart(true)
+ }
+ async function quick(control){
   if(busy)return
-  if(timerView(shownTimer).action==='open')return $('.w-timer-link').click()
+  const {quick:action,log}=control.dataset
+  const timer=control.closest('.w-timer')
+  if(action==='reset'||action==='cancel'){
+   if(action==='reset')timer.dataset.discard=JSON.stringify(shownTimer)
+   else delete timer.dataset.discard
+   syncTimer(shownTimer)
+   timer.querySelector(action==='reset'?'[data-quick="cancel"]':'[data-quick="reset"]').focus({preventScroll:true})
+   return
+  }
   busy=true
   try{
-   if(action==='toggle')await toggleTimer(shownTimer)
+   if(action==='credit'||log){
+    const {day,minutes,total}=log?await logStudy(+log):await creditTimer(shownTimer)
+    const date=day===today()?'今日':day.slice(5).replace('-','/')
+    refreshTotals()
+    report(date+' '+(minutes<0?'−':'+')+fmt(Math.abs(minutes))+'　合計 '+fmt(total),log&&minutes?{day,minutes,total}:null)
+    if(action==='credit'){
+     // Keep a rapid second tap from starting a new timer or changing its preset.
+     const controls=timer.querySelector('.w-timer-controls')
+     controls.inert=true
+     setTimeout(()=>controls.inert=false,450)
+    }
+   }else if(action==='discard'){
+    if(timer.dataset.discard!==JSON.stringify(shownTimer))return
+    await resetTimer(shownTimer)
+    report('タイマーをリセットしました')
+   }else if(action==='toggle')await toggleTimer(shownTimer)
    else await adjustTimer(shownTimer,action==='more'?15:-15)
-  }catch(error){notify(error.message)}
+  }catch(error){report(error.message)}
   finally{busy=false;refreshTime()}
  }
  function undo(){
@@ -257,6 +362,8 @@ export function createWidgets({e,popup,warn,notify,courses,summary,tracker,refre
   return true
  }
  document.addEventListener('click',ev=>{
+  const control=ev.target.closest('button[data-quick],button[data-log]')
+  if(control&&!editing)return quick(control)
   if(!$('#widgets'))return
   if(ev.target.closest('[data-undo]'))return undo()
   const node=ev.target.closest('.home-widget')
@@ -265,7 +372,6 @@ export function createWidgets({e,popup,warn,notify,courses,summary,tracker,refre
   const b=ev.target.closest('button')
   if(!b||!w)return
   const d=b.dataset
-  if(d.quick)return quick(d.quick)
   if(b.hasAttribute('data-config'))return configure(w)
   if(!editing)return
   if(d.move)return move(index,index+Number(d.move))
@@ -289,7 +395,7 @@ export function createWidgets({e,popup,warn,notify,courses,summary,tracker,refre
  }
  document.addEventListener('pointerdown',ev=>{
   const node=ev.target.closest('.home-widget')
-  if(!node||!ev.isPrimary||ev.button!==0||ev.target.closest('[data-quick]'))return
+  if(!node||!ev.isPrimary||ev.button!==0||ev.target.closest('[data-quick],[data-log]'))return
   const start={node,x:ev.clientX,y:ev.clientY,pointer:ev.pointerId}
   if(!editing){
    drag=start
@@ -328,6 +434,7 @@ export function createWidgets({e,popup,warn,notify,courses,summary,tracker,refre
  window.addEventListener('blur',()=>stopDrag())
  document.addEventListener('contextmenu',ev=>{if(ev.target.closest('.home-widget'))ev.preventDefault()})
  window.addEventListener('storage',ev=>{
+  if(ev.key===KEY&&$('dialog[open] .quick-session'))refreshTotals()
   if(!$('#widgets'))return
   if(ev.key===key){widgets=load();removed=null;$('#w-undo')?.remove()}
   if(ev.key===key||ev.key===KEY)render()
@@ -350,6 +457,6 @@ export function createWidgets({e,popup,warn,notify,courses,summary,tracker,refre
    return `<div class="widget-grid" id="widgets">${markup()}</div>`
   },
   leave(){stopDrag();clearTimeout(undoTimer);removed=null;editing=false;document.body.classList.remove('arranging')},
-  action,syncTimer,tick,render
+  action,syncTimer,tick,render,openSession
  }
 }

@@ -22,13 +22,14 @@ const sum=(xs,fn)=>xs.reduce((acc,x)=>acc+fn(x),0)
 const keyFor=c=>'myhome.v1.'+c.id
 const summaries=new Map()
 let state,all,screen,query='',group='',edit=false,updateTimer,feedback,showPopup,showWarning
-const homeLink='<a href="#/" class="brand"><img src="shared/home.svg" width="34" height="34" alt="">MyHome</a>'
+const homeLink='<a href="#/" aria-label="MyHome ホーム" class="brand"><img src="shared/home.svg" width="34" height="34" alt="">MyHome</a>'
 
 const tracker=catalog.find(c=>c.id==='study-time')
 const external=c=>c.type==='app'&&/^https?:/i.test(c.href)
 let clockTick
-function timeLink(){
+function timeLink(lesson=false){
  if(!tracker)return ''
+ if(lesson)return `<button class="study-live" data-hub="session" aria-label="勉強タイマーを開く">${I('stopwatch',20)}<span></span></button>`
  return `<a class="study-live" data-open="study-time" href="${tracker.href}#timer" hidden>${I('stopwatch',17)}<span></span></a>`
 }
 function updateTime(){
@@ -40,11 +41,17 @@ function updateTime(){
  tickStatus(ledger?.timer)
 }
 function tickStatus(timer){
- if(screen==='home')widgets.syncTimer(timer)
+ widgets.syncTimer(timer)
  const badge=$('.study-live')
  if(!badge)return
- badge.hidden=!timer?.day
- if(badge.hidden)return
+ const lesson=badge.matches('button')
+ badge.hidden=!timer?.day&&!lesson
+ if(!timer?.day){
+  badge.classList.remove('done')
+  badge.querySelector('span').textContent=''
+  badge.setAttribute('aria-label','勉強タイマーを開く')
+  return
+ }
  const ms=elapsedMs(timer),seconds=Math.floor(ms/1000)
  const done=timer.duration>0&&ms>=timer.duration*1000
  const paused=timer.startedAt===null
@@ -78,8 +85,11 @@ export function remember(id){
 function refresh(){
  state=prefs()
  all=[...catalog,...state.links.filter(x=>validURL(x.href))]
- const sortScore=c=>state.pins.includes(c.id)?1e14-state.pins.indexOf(c.id):state.recent[c.id]||0
- all.sort((a,b)=>sortScore(b)-sortScore(a))
+ // Catalog order is stable. Recency only determines the resume widget.
+ const order=new Map((state.order||[]).map((id,i)=>[id,i]))
+ const pinned=new Map(state.pins.map((id,i)=>[id,i]))
+ const rank=id=>pinned.get(id)??(state.pins.length+(order.get(id)??order.size))
+ all.sort((a,b)=>rank(a.id)-rank(b.id))
 }
 function persist(){
  try{localStorage.setItem(storage,JSON.stringify(state));return true}
@@ -110,11 +120,11 @@ export function courseHeader(c,route){
  return `<div class="wrap course-bar">${homeLink}<span class="divider"></span>
  ${button('switch',`<span>${e(c.title)}</span>${I('down',16)}`,'switcher','アプリを切り替える')}
  <nav aria-label="教材"><a href="#${c.id}/home" class="${route==='home'?'active':''}">${I('book',17)}教材トップ</a><a href="#${c.id}/history" class="${route==='history'?'active':''}">${I('chart',17)}学習記録</a><a href="#/apps">${I('tiles',17)}アプリ一覧</a></nav>
- <div class="tools">${timeLink()}<a href="#${c.id}/search" aria-label="教材を検索" class="icon">${I('search')}</a><a href="#${c.id}/stars" aria-label="この教材のしおり" class="icon">${I('save')}</a></div></div>`
+ <div class="tools">${timeLink(true)}<a href="#${c.id}/search" aria-label="教材を検索" class="icon">${I('search')}</a><a href="#${c.id}/stars" aria-label="この教材のしおり" class="icon">${I('save')}</a></div></div>`
 }
 function header(){
  if(screen==='home')return `<div class="wrap">${homeLink}<div class="tools">${timeLink()}
-  ${button('layout',I('sort',21),'icon circle','ホームを編集','aria-pressed="false"')}
+  ${button('layout',I('edit',16)+'編集','icon circle edit-home','ホームを編集','aria-pressed="false"')}
   ${button('widgets',I('plus',23),'icon circle','ウィジェットを追加')}</div></div>`
  return `<div class="wrap">${homeLink}<div class="tools">${timeLink()}${screen==='home'?'<a href="#/apps" class="nav-apps">'+I('tiles',18)+'アプリ一覧</a>':'<a href="#/" class="nav-apps">'+I('home',18)+'ホーム</a>'}${screen==='apps'?'':button('add',I('plus',21),'icon circle','アプリを追加')}</div></div>`
 }
@@ -139,13 +149,51 @@ function switchApps(){
 }
 function appIcon(c){
  const pinned=state.pins.includes(c.id)
- const inner=`${tile(c)}<span class="app-name">${e(c.title)}</span>`
- return edit?button('pin:'+c.id,inner+'<span class="pin-flag">'+I('pin',16,pinned)+'</span>','launcher-icon'+(pinned?' pinned':''),c.title+'の固定を切り替え',`aria-pressed="${pinned}"`):launch(c,inner+(pinned?'<span class="pin-flag">'+I('pin',12,true)+'</span>':''),'launcher-icon')
+ const short=({adjectives:'形容詞', 'study-time':'タイマー', review:'復習',history:'学習記録'})[c.id]||c.title
+ const name=`<span class="app-name">${e(short)}</span>`
+ const inner=tile(c)+name
+ if(edit)return button('pin:'+c.id,inner+'<span class="pin-flag">'+I('pin',14,pinned)+'</span>','launcher-icon'+(pinned?' pinned':''),c.title+'の固定を切り替え',`aria-pressed="${pinned}"`)
+ return `<a class="launcher-icon" href="${e(href(c))}" title="${e(c.title)}" aria-label="${e(c.title)}" data-open="${c.id}" ${external(c)?'rel="noopener noreferrer"':''}>${inner}</a>`
 }
 function quickApps(){
- const limit=Math.max(8,state.pins.length)
- return `${edit?'<p class="pin-help">'+I('pin',15)+'アイコンを押して先頭に固定</p>':''}
- <div class="launch-grid">${all.slice(0,limit).map(appIcon).join('')}${edit?'<a class="launcher-icon" href="#/apps"><span class="new-icon">'+I('tiles',25)+'</span>一覧で選ぶ</a>':button('widgets','<span class="new-icon">'+I('plus',26)+'</span>追加','launcher-icon','ホームに追加')}</div>`
+ const pages=Math.ceil(all.length/5)
+ const rows=Array.from({length:pages},(_,i)=>`<div class="launch-grid">${all.slice(5*i,5*i+5).map(appIcon).join('')}</div>`).join('')
+ return `<div class="app-rail">${rows}</div>${pages>1?`<div class="page-dots">${Array.from({length:pages},(_,i)=>button('page:'+i,'','page-dot',(i+1)+'ページ目',`aria-current="${!i}"`)).join('')}</div>`:''}`
+}
+function pageIndex(){
+ const rail=$('.app-rail')
+ return rail?.clientWidth?Math.round(rail.scrollLeft/rail.clientWidth):0
+}
+function selectPage(page){
+ const rail=$('.app-rail')
+ rail?.scrollTo({left:rail.clientWidth*page,behavior:matchMedia('(prefers-reduced-motion:reduce)').matches?'instant':'smooth'})
+}
+document.addEventListener('scroll',ev=>{
+ const rail=ev.target
+ if(!rail.matches?.('.app-rail'))return
+ const page=Math.round(rail.scrollLeft/rail.clientWidth)
+ document.querySelectorAll('.page-dot').forEach((el,i)=>el.setAttribute('aria-current',String(i===page)))
+},true)
+function dock(){
+ const bar=edit?
+  `<div class="edit-actions"><span>${I('pin',15)} タップで先頭に固定</span>${button('order','並べ替え','soft')}</div>`:
+  `<div class="app-find"><div class="lookup">${finder('quick-query','アプリ・教材を検索')}<div id="quick-list" class="suggest" hidden></div></div>
+  <a class="drawer-button" aria-label="アプリ一覧" href="#/apps">${I('drawer',17)}一覧</a></div>`
+ return bar+`<section id="quick-apps" aria-label="マイアプリ">${quickApps()}</section>`
+}
+function orderApps(focus,direction){
+ const list=all.map((c,i)=>`<div class="order-item">${tile(c)}<b>${e(c.title)}${state.pins.includes(c.id)?I('pin',14,true):''}</b>
+  ${button('move-up:'+i,I('up',19),'icon',c.title+'を上に移動',i===0?'disabled':'')}
+  ${button('move-down:'+i,I('up',19),'icon reverse',c.title+'を下に移動',i===all.length-1?'disabled':'')}</div>`).join('')
+ if(!$('dialog[open] #app-order'))showPopup('アプリの並べ替え','<p class="muted">上から5つが最初のページに並びます。</p><div id="app-order"></div><button class="soft order-done" data-do="close">完了</button>')
+ $('#app-order').innerHTML=list
+ const row=$('#app-order').children[focus]
+ if(row){
+  row.scrollIntoView({block:'nearest'})
+  const el=row.querySelector('[data-hub^="'+direction+'"]:enabled')||row.querySelector('button:enabled')
+  el?.focus({preventScroll:true})
+  row.classList.add('moved')
+ }
 }
 function rankedCourses(){
  const courses=all.filter(c=>c.type==='course').sort((a,b)=>{
@@ -157,12 +205,16 @@ function rankedCourses(){
 const widgets=createWidgets({
  e,tracker,summary,courses:rankedCourses,refreshTime:updateTime,
  warn:msg=>showWarning(msg),notify:msg=>feedback(msg),popup:(...args)=>showPopup(...args),
- onEdit:active=>{edit=active;refresh();repaint()}
+ onEdit:active=>{
+  const page=pageIndex()
+  edit=active;refresh();$('#launcher-dock').innerHTML=dock()
+  const rail=$('.app-rail')
+  if(page)rail.scrollLeft=rail.clientWidth*page
+ }
 })
 function home(){
- $('#launcher-dock').innerHTML=`<div class="lookup">${finder('quick-query','アプリ・教材を検索')}<div id="quick-list" class="suggest" hidden></div></div>
- <a class="drawer-button" aria-label="アプリ一覧" title="アプリ一覧" href="#/apps">${I('drawer',23)}</a>`
- return `<h1 class="sr">MyHome</h1>${widgets.mount()}<section id="quick-apps" aria-label="マイアプリ">${quickApps()}</section>`
+ $('#launcher-dock').innerHTML=dock()
+ return `<h1 class="sr">MyHome</h1>${widgets.mount()}`
 }
 function grid(){
  const list=match(query).filter(c=>!group||c.subject===group||group==='@course'&&c.type==='course')
@@ -219,6 +271,27 @@ function resetSearch(){
  group='';query=''
  if($('#app-query'))$('#app-query').value=''
 }
+// A hold should not also launch an app. Cancel the hold as soon as a swipe begins.
+let hold
+function endHold(){clearTimeout(hold?.timer);hold=null}
+document.addEventListener('pointerdown',ev=>{
+ endHold()
+ const app=ev.target.closest('a.launcher-icon')
+ if(!app||!ev.isPrimary||ev.button!==0)return
+ hold={x:ev.clientX,y:ev.clientY,timer:setTimeout(()=>{
+  if(app.isConnected&&!edit&&screen==='home')widgets.action('layout')
+  endHold()
+ },550)}
+})
+document.addEventListener('pointermove',ev=>{
+ if(hold&&Math.hypot(ev.clientX-hold.x,ev.clientY-hold.y)>9)endHold()
+})
+document.addEventListener('pointerup',endHold)
+document.addEventListener('pointercancel',endHold)
+window.addEventListener('blur',endHold)
+document.addEventListener('contextmenu',ev=>{
+ if(ev.pointerType==='touch'&&ev.target.closest('.launcher-icon'))ev.preventDefault()
+})
 document.addEventListener('submit',ev=>{
  if(ev.target.id!=='link-editor')return
  ev.preventDefault()
@@ -237,6 +310,7 @@ document.addEventListener('submit',ev=>{
  resetSearch();refresh();repaint();feedback(id?'保存しました':'ホームに追加しました')
 })
 document.addEventListener('click',ev=>{
+ if(screen==='home'&&ev.target.closest('.brand'))$('main').scrollTop=0
  if(!ev.target.closest('.lookup')&&$('#quick-list'))$('#quick-list').hidden=true
  const a=ev.target.closest('[data-open]')
  if(a){
@@ -246,13 +320,32 @@ document.addEventListener('click',ev=>{
  const b=ev.target.closest('[data-hub]')
  if(!b)return
  const [action,...tail]=b.dataset.hub.split(':'),val=tail.join(':')
+ if(action==='session')return widgets.openSession()
  if(screen==='home'&&widgets.action(action,val))return
+ if(action==='page')return selectPage(+val)
+ if(action==='order')return orderApps()
+ if(action==='move-up'||action==='move-down'){
+  const i=+val,to=i+(action==='move-up'?-1:1)
+  if(i<0||i>=all.length||to<0||to>=all.length)return
+  const [item]=all.splice(i,1)
+  all.splice(to,0,item)
+  // Move the selected app across the pinned boundary without changing other pins.
+  const pinned=new Set(state.pins)
+  if(pinned.has(all[i].id))pinned.add(item.id)
+  else pinned.delete(item.id)
+  state.order=all.map(x=>x.id)
+  state.pins=state.order.filter(id=>pinned.has(id))
+  if(persist()){repaint();selectPage(Math.floor(to/5));orderApps(to,action)}
+  else refresh()
+  return
+ }
  if(action==='switch')return switchApps()
  if(action==='add'||action==='modify')return editLink(val)
  if(action==='remove')return showPopup('ショートカットを削除しますか？',`<p>このブラウザのホームと一覧からリンクを外します。リンク先のアプリには影響しません。</p><div class="row">${button('modify:'+val,'戻る','soft')}${button('delete:'+val,'削除する','primary')}</div>`)
  if(action==='delete'){
   state.links=state.links.filter(x=>x.id!==val)
   state.pins=state.pins.filter(id=>id!==val)
+  if(state.order)state.order=state.order.filter(id=>id!==val)
   delete state.recent[val]
   if(!persist())return
   $('dialog').close()
@@ -261,9 +354,9 @@ document.addEventListener('click',ev=>{
  if(action==='clear')resetSearch()
  if(action==='pin'){
   const pinned=state.pins.includes(val)
-  state.pins=pinned?state.pins.filter(id=>id!==val):[...state.pins,val]
+  state.pins=pinned?state.pins.filter(id=>id!==val):[val,...state.pins]
   if(!persist())return
-  feedback(pinned?'固定を解除しました':'ホームに固定しました')
+  feedback(pinned?'固定を解除しました':'先頭に固定しました')
  }
  refresh();repaint()
  if(ev.detail===0)Array.from(document.querySelectorAll('[data-hub]')).find(x=>x.dataset.hub===b.dataset.hub)?.focus()
@@ -295,7 +388,10 @@ document.addEventListener('focusin',ev=>{
 })
 window.addEventListener('storage',ev=>{
  if(ev.key?.startsWith('myhome.summary.'))summaries.delete(ev.key.slice('myhome.summary.'.length))
- if(screen&&ev.key===storage){refresh();repaint()}
+ if(screen&&ev.key===storage){
+  refresh();repaint()
+  if($('dialog[open] #app-order'))orderApps()
+ }
  if(screen==='home'&&ev.key?.startsWith('myhome.summary.'))widgets.render()
 })
 export function initHub(popup,notify,warn){showPopup=popup;feedback=notify;showWarning=warn}

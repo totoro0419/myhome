@@ -154,6 +154,9 @@ def check(browser, base):
     expect(badge).to_have_class('study-live done')
     layout()
     badge.click()
+    panel = find('dialog[open] .quick-session')
+    expect(panel.locator('[data-quick="credit"]')).to_have_text('15分を記録')
+    panel.locator('a.text').click()
     expect(add).to_be_visible()
     add.click()
     expect(slider).to_have_value('180')
@@ -177,9 +180,56 @@ def check(browser, base):
             assert ledger()['days'][TODAY] == 180
     expect(find('#notice')).to_have_text('時間記録を復元しました')
     assert ledger()['days'] == seed['days']
+
+    # A learner can work on the timer without leaving a half-typed answer.
+    page.set_viewport_size({'width': 360, 'height': 740})
+    page.goto(base+'#adjectives/edit')
+    find('[data-do="type:英作文"]').tap()
+    find('[data-do="start"]').tap()
+    answer = find('#answer')
+    answer.fill('My unfinished answer')
+    exercise = page.url
+    badge.tap()
+    toggle_quick = panel.locator('[data-quick="toggle"]')
+    toggle_quick.tap()
+    expect(toggle_quick).to_have_text('一時停止')
+    page.clock.fast_forward(30_000)
+    toggle_quick.tap()
+    expect(toggle_quick).to_have_text('再開')
+    paused = ledger()['timer']
+    assert paused['startedAt'] is None and paused['elapsed'] >= 30_000
+    panel.locator('[data-log="15"]').tap()
+    expect(panel.locator('.w-study strong')).to_have_text('1時間15分')
+    assert ledger()['timer'] == paused
+    toggle_quick.tap()
+    expect(toggle_quick).to_have_text('一時停止')
+    panel.locator('[data-do="close"]').tap()
+    expect(panel).to_be_hidden()
+    expect(answer).to_have_value('My unfinished answer')
+    assert page.url == exercise and ledger()['timer']['startedAt'] is not None
+    assert ledger()['days'] == {TODAY: 75, PREVIOUS: 45}
+
+    # Cancelling a reset keeps elapsed time; discarding it should leave the
+    # recorded minutes and the unfinished answer intact.
+    badge.tap()
+    toggle_quick.tap()
+    expect(toggle_quick).to_have_text('再開')
+    paused = ledger()['timer']
+    reset = panel.locator('[data-quick="reset"]')
+    reset.tap()
+    panel.locator('[data-quick="cancel"]').tap()
+    expect(toggle_quick).to_have_text('再開')
+    assert ledger()['timer'] == paused
+    reset.tap()
+    panel.locator('[data-quick="discard"]').tap()
+    expect(panel.locator('[data-quick="more"]')).to_be_visible()
+    assert not ledger()['timer'].get('day')
+    assert ledger()['days'] == {TODAY: 75, PREVIOUS: 45}
+    panel.locator('[data-do="close"]').tap()
+    expect(answer).to_have_value('My unfinished answer')
     assert not errors, errors
     page.context.close()
-    print('Study records, calendar, backup, timer, stopwatch and layout verified.')
+    print('Records, calendar, backup, timer, stopwatch, in-lesson controls and layout verified.')
 
 
 if __name__ == '__main__':

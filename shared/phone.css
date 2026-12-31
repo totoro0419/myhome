@@ -55,14 +55,8 @@ body.launch-home{background: url(horizon.svg) 54% 0/159% 322px no-repeat,radial-
 .lookup .finder:focus-within{border-color:#8d92ec}
 .drawer-button{display:grid;place-items:center;width:51px;height:51px;border-radius:19px;color:#474b9c}
 .drawer-button svg{stroke-width:4.6}
-.lookup .suggest{position:absolute;bottom:calc(100% + 10px);left:0;width:calc(100% + 61px);max-height:min(420px,60dvh);background:white;box-shadow:0 10px 55px #25357933;border-radius:21px}
-.launch-home .launch-grid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:14px 0;margin:20px -9px 0}
+.lookup .suggest{position:absolute;bottom:calc(100% + 10px);left:0;background:white;box-shadow:0 10px 55px #25357933;border-radius:21px}
 .launch-home .launcher-icon{padding:2px 1px 4px;gap:7px;font-size:12px;line-height:1.4;color:#252e51}
-.launch-home .launcher-icon .badge,.launch-home .new-icon{width:57px;height:57px;border-radius:18px}
-.launch-home .launcher-icon .badge svg{width:30px;height:30px}
-.launch-home .new-icon{background:#ffffff65;box-shadow:inset 0 0 0 1px #ffffffa3;border:1.5px dashed #a6b3d4;color:#59678b}
-.launch-home .pin-flag{top:-4px;left:calc(50% + 12px)}
-.pin-help{display:flex;align-items:center;gap:6px;font-size:13px;color:#505696;margin:20px 0 -6px}
 .widget-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:13px;align-items:stretch}
 .widget-grid:empty{display:none}
 .home-widget{position:relative;min-width:0;display:grid;-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}
@@ -160,9 +154,9 @@ body.launch-home{background: url(horizon.svg) 54% 0/159% 322px no-repeat,radial-
 .arranging .home-widget{padding:15px 0 43px;border-radius:24px;background:#ffffff82;box-shadow:0 0 0 1px #fff}
 .arranging .w-body{opacity:.91}
 .w-tools{position:absolute;inset:0;user-select:none}
-.w-tools [data-remove],.w-tools [data-handle]{position:absolute;top:-10px;display:grid;place-items:center;height:36px;width:36px;border-radius:50%;background:white;box-shadow:0 3px 10px #49559922;color:#5868a1}
-.w-tools [data-remove]{left:-6px;color:#c03956}
-.w-tools [data-handle]{right:-6px;cursor:grab;touch-action:none}
+.w-tools [data-remove],.w-tools [data-handle]{position:absolute;top:-10px;display:grid;place-items:center;height:40px;width:40px;border-radius:50%;background:white;box-shadow:0 3px 10px #49559922;color:#5868a1}
+.w-tools [data-remove]{left:-2px;color:#c03956}
+.w-tools [data-handle]{right:-2px;cursor:grab;touch-action:none}
 .w-tools div{position:absolute;bottom:0;display:flex;width:100%;justify-content:center;color:#415287}
 .w-tools div button{height:43px;width:44px;display:grid;place-items:center}
 .w-tools button:disabled{opacity:.26}
@@ -185,8 +179,6 @@ body.launch-home{background: url(horizon.svg) 54% 0/159% 322px no-repeat,radial-
 @media(max-height:830px){
  .w-clock.size-2 .w-inner{min-height:112px;padding:3px 0 10px}
  .w-clock time{font-size:62px}
- .launch-home .launch-grid{margin-top:16px;gap:11px 0}
- .launch-home .launcher-icon .badge,.launch-home .new-icon{height:52px;width:52px;border-radius:17px}
  .widget-grid{gap:10px}
 }
 @media(max-width:370px){
@@ -204,6 +196,158 @@ body.launch-home{background: url(horizon.svg) 54% 0/159% 322px no-repeat,radial-
  .w-clock.size-1 #hub-day{font-size:11px}
  .w-course .w-inner{gap:9px}
  .launch-home .launcher-icon{font-size:11px}
- .launch-home .launcher-icon .badge,.launch-home .new-icon{width:50px;height:50px;border-radius:16px}
  .w-inner strong small{font-size:12px;margin:0 2px}
+}
+
+/* The dock stays anchored while the widgets scroll. */
+.hub header .edit-home{width:auto;gap:5px;padding:0 12px;border-radius:22px}
+.hub .brand{white-space:nowrap}
+#launcher-dock{flex-direction:column;align-items:stretch;gap:11px;padding:8px 14px calc(17px + env(safe-area-inset-bottom));box-shadow:0 -12px 30px #50589706}
+.app-find,.edit-actions{display:flex;gap:9px;align-items:center;width:100%}
+.edit-actions{justify-content:space-between;padding:0 4px;font-size:13px;color:#384771}
+.edit-actions span{display:inline-flex;gap:6px;align-items:center}
+.edit-actions .soft{min-height:42px;padding:8px 14px}
+.lookup .finder,.drawer-button{height:46px;min-height:46px}
+.drawer-button{width:auto;padding:0 16px;font-size:14px;font-weight:650;display:flex;align-items:center;gap:7px;border-radius:24px}
+.lookup .suggest{width:calc(100% + 93px);max-width:calc(100vw - 28px);max-height:min(416px,calc(100dvh - 234px))}
+#quick-apps{background:#ffffffa8;box-shadow:0 4px 15px #4953a111,inset 0 0 0 1px #fff;border-radius:26px;backdrop-filter:blur(16px)}
+.app-rail{display:flex;overflow-x:auto;scroll-snap-type:x mandatory;scrollbar-width:none;overscroll-behavior-x:contain;border-radius:inherit}
+.app-rail::-webkit-scrollbar{display:none}
+.launch-home .launch-grid{display:grid;margin:0;grid-template-columns:repeat(5,minmax(0,1fr));gap:0;flex:0 0 100%;padding:11px 5px 10px;scroll-snap-align:start}
+.launch-home .launcher-icon{min-width:0;gap:6px;font-size:12px;padding:2px 0}
+.launch-home .launcher-icon .badge{width:49px;height:49px;border-radius:16px}
+.launch-home .launcher-icon .badge svg{width:26px;height:26px}
+.launch-home .app-name{white-space:nowrap;text-overflow:ellipsis;display:block;padding:0 2px;max-width:100%;overflow:hidden;line-height:1.4}
+.launch-home .pin-flag{width:23px;height:23px;top:-7px;left:calc(50% + 9px)}
+.page-dots{display:flex;justify-content:center;flex-wrap:wrap;max-height:42px;overflow:auto;margin-top:-6px}
+.page-dot{display:grid;place-items:center;padding:0 4px;width:28px;height:24px}
+.page-dot:after{content:"";height:6px;width:6px;border-radius:8px;background:#bfc9eb}
+.page-dot[aria-current=true]:after{width:16px;background:var(--accent)}
+.order-item{display:flex;align-items:center;gap:8px;padding:9px 0;border-bottom:1px solid var(--line);font-size:14px}
+.order-item .badge{width:36px;height:36px;border-radius:11px}
+.order-item .badge svg{width:21px}
+.order-item b{flex:1;overflow-wrap:anywhere;line-height:1.5}
+.order-item b svg{margin-left:5px;vertical-align:middle;color:var(--accent)}
+.order-item.moved{background:#f0f4ff;border-radius:14px}
+.order-done{margin-top:16px;width:100%}
+.launch-home .launcher-icon{user-select:none;-webkit-touch-callout:none;-webkit-user-select:none}
+.order-item .reverse svg{transform:rotate(180deg)}
+.launch-home #toast:not(:empty),#w-undo{bottom:calc(182px + env(safe-area-inset-bottom));pointer-events:none}
+.launch-home:has(.page-dots) #toast:not(:empty),.launch-home:has(.page-dots) #w-undo{bottom:calc(202px + env(safe-area-inset-bottom))}
+.launch-home #toast:has([data-log-undo]){padding:4px 6px 4px 14px}
+[data-log-undo]{pointer-events:auto;color:#badeff;font-weight:700;padding:8px;min-height:40px;margin-left:6px}
+.session-message [data-log-undo]{color:#4844cf}
+.quick-session .session-message{min-height:40px;display:flex;align-items:center;margin:8px 0;line-height:1.4}
+.quick-session .session-message [data-log-undo]{flex:none}
+#w-undo button{pointer-events:auto}
+.arranging #quick-apps{background:#ffffffe0}
+.hub #quick-apps .launcher-icon:focus-visible{outline-offset:-2px}
+.hub .w-next{width:auto;display:inline-flex;align-items:center;font-size:13px;font-weight:650;padding:0 8px 0 12px;border-radius:25px;min-height:42px}
+.w-study .w-inner,.w-timer .w-inner{padding:15px 12px 12px;align-items:stretch;gap:9px}
+.w-study .log-link,.w-timer-link{position:relative;display:block}
+.log-link>svg,.w-timer-link .w-label>svg:last-child{position:absolute;right:0;top:2px}
+.log-link>svg{color:#7885a5}
+.w-study .log-link strong{display:block;text-align:center;margin-top:10px;font-size:27px}
+.w-timer .w-timer-link strong{font-size:32px;letter-spacing:-.02em}
+.w-timer .w-timer-link strong.w-long{font-size:23px}
+.log-buttons,.w-timer-controls{display:flex;align-items:center;justify-content:space-between;gap:4px}
+.log-buttons button,.w-timer-controls button{display:flex;align-items:center;justify-content:center;gap:6px;min-width:0;flex:1;min-height:43px;height:auto;border-radius:14px;font-size:13px;font-weight:650;line-height:1.15;letter-spacing:-.04em}
+.log-buttons button{background:#ecf1fc;color:#344f86}
+.log-buttons button:last-child{background:#386ef2;color:white}
+.log-buttons button:disabled{opacity:.55}
+.w-timer .w-timer-controls [data-quick=credit]{background:#fff;color:#4943c3;font-size:13px;font-weight:700}
+.w-timer .w-timer-controls :is([data-quick=reset],[data-quick=cancel]){flex:0 0 43px}
+.w-timer .w-timer-controls [data-quick=discard]{color:#ad374c;background:white}
+.w-timer .w-timer-controls [data-quick=credit],.w-timer .w-timer-controls [data-quick=discard]{padding:0 2px;line-height:1.25}
+.w-timer:has([data-quick=credit]:not([hidden])) .w-body{background:linear-gradient(120deg,#246cd6,#6846d9)}
+.w-timer.size-2 .w-timer-controls [data-quick=toggle]:not([data-active=true]){border-radius:14px}
+.w-timer-controls [data-quick=toggle]:not([data-active=true]){flex:0 0 43px}
+.quick-session .w-timer-controls [data-quick=toggle]:not([data-active=true]),.w-timer.size-2 .w-timer-controls [data-quick=toggle]:not([data-active=true]){flex:1}
+.w-timer .w-label span{white-space:nowrap}
+.w-timer .w-timer-controls [data-quick=toggle]{margin:0;min-height:43px}
+.w-timer.size-1 .w-timer-controls [data-quick=toggle]:not([data-active=true]){border-radius:50%}
+.w-timer-link .w-label{padding-right:13px}
+.w-study.size-2 .log-buttons,.w-timer.size-2 .w-timer-controls{min-width:46%}
+.w-study.size-2 .log-link,.w-timer.size-2 .w-timer-link{flex:1}
+.w-study.size-2 .log-link strong{text-align:left}
+.w-timer .w-timer-controls button[hidden]{display:none}
+.w-timer .w-timer-controls [data-state=pause]{background:linear-gradient(to right,#fff calc(var(--progress)*100%),#ffffffbd 0)}
+.course-bar .study-live:has(span:empty){min-width:44px;padding:0;background:none;color:#435271}
+.course-bar .study-live:has(span:empty) svg{display:block}
+.course-bar .study-live span:empty{display:none}
+dialog:has(.quick-session){padding:18px;width:min(94vw,410px);border-radius:24px}
+.quick-session .w-timer{margin:12px 0;border-radius:20px;color:#fff;background:linear-gradient(130deg,#5984ff,#634fea)}
+.quick-session .w-inner{min-height:auto;padding:16px}
+dialog .quick-session .w-timer .w-timer-link strong{font-size:43px;margin:13px auto}
+dialog .quick-session .w-timer .w-timer-link strong.w-long{font-size:34px}
+.quick-session .w-timer-controls,.quick-session .log-buttons{gap:9px}
+dialog .quick-session .w-timer .w-timer-controls button,dialog .quick-session .log-buttons button{font-size:15px;min-height:48px}
+dialog .quick-session .w-timer .w-timer-controls [data-quick=toggle]:not([data-active=true]){border-radius:14px}
+.quick-session .w-study{border-radius:20px;border:1px solid var(--line)}
+.quick-session .log-link>span{display:flex;align-items:center;justify-content:space-between;padding-right:18px;gap:6px}
+.quick-session .log-link>svg{top:6px}
+.quick-session .w-study .log-link strong{font-size:21px;margin:0}
+.session-message{font-size:14px;color:#485795}
+.quick-session .row{margin-top:8px}
+@media(min-width:376px){
+ .launch-home .w-study .w-inner,.launch-home .w-timer .w-inner{padding:16px 14px 14px}
+}
+@media(max-width:370px){
+ #launcher-dock{padding-inline:9px}
+ .launch-home .launcher-icon .badge{width:43px;height:43px;border-radius:14px}
+ .launch-home .launcher-icon{font-size:11px}
+ .hub header .edit-home{font-size:13px}
+ .w-study .w-inner,.w-timer .w-inner{padding:13px 8px 10px;gap:7px}
+ .w-study .log-link strong{font-size:24px}
+ .w-timer .w-timer-link strong{font-size:29px}
+ .w-timer .w-timer-link strong.w-long{font-size:21px}
+ .w-study .log-link>svg,.w-timer-link .w-label>svg:last-child{display:none}
+ .w-timer-link .w-label{padding:0}
+ .log-buttons,.w-timer-controls{gap:2px}
+ .w-timer .w-timer-controls [data-quick=credit]{font-size:12px}
+ .w-timer.size-1 .w-timer-controls [data-quick=toggle]:not([data-active=true]){flex-basis:40px}
+ .w-timer.size-1 .w-timer-controls [data-quick=toggle]:not([data-active=true]){min-height:40px}
+ .launch-home .w-timer.size-1 .w-timer-link .w-label{letter-spacing:-.06em}
+ .w-timer-controls button,.log-buttons button{font-size:12px}
+ .quick-session .log-link>span{padding-right:0}
+ .quick-session .w-study .log-link strong{font-size:18px}
+ .quick-session .w-study .log-link small{font-size:11px}
+}
+@media(max-height:710px){
+ .launch-home .w-clock.size-2 .w-inner{min-height:77px;flex-direction:row;gap:15px;justify-content:flex-end;align-items:center;padding:8px 5px}
+ .w-clock.size-2 time{font-size:42px}
+ .w-clock.size-2 #hub-day{font-size:12px;letter-spacing:0}
+ .w-clock.size-2 img{width:14%;top:28%}
+ .launch-home .w-study .w-inner,.launch-home .w-timer .w-inner{min-height:126px;padding-block:10px}
+ .launch-home .w-course .w-inner{padding-block:10px;min-height:90px}
+}
+@media(max-height:530px){
+ #launcher-dock{padding:4px 10px 11px;gap:5px}
+ .launch-home .launch-grid{padding-block:4px}
+ .launch-home .launcher-icon{gap:3px}
+ .launch-home .launcher-icon .badge{width:36px;height:36px;border-radius:12px}
+ .launch-home .launcher-icon .badge svg{width:21px}
+ #launcher-dock:has(#quick-query:focus) #quick-apps{display:none}
+ .lookup .suggest{max-height:calc(100dvh - 165px)}
+ .hub #toast:not(:empty),#w-undo{bottom:calc(144px + env(safe-area-inset-bottom))}
+}
+@media(max-height:530px) and (min-width:621px){
+ body.launch-home{width:100vw;display:grid;grid-template-columns:1fr min(40vw,345px);grid-template-rows:auto auto minmax(0,1fr)}
+ .launch-home header,.launch-home #warning{grid-column:span 2}
+ .launch-home #toast:empty{position:absolute}
+ .launch-home:has(.page-dots) #toast:not(:empty),.launch-home:has(.page-dots) #w-undo,.launch-home #toast:not(:empty),.launch-home #w-undo{bottom:10px;left:auto;right:6px;transform:none;font-size:12px;padding:7px 10px}
+ .launch-home .finder input::placeholder{font-size:12px;text-overflow:ellipsis}
+ .launch-home .edit-actions{font-size:11px}
+ .launch-home .edit-actions .soft{padding-inline:7px;font-size:12px}
+ .launch-home #launcher-dock{justify-content:center;gap:12px;padding:0 12px calc(15px + env(safe-area-inset-bottom));min-width:0}
+ .launch-home .drawer-button{padding-inline:10px}
+ .launch-home .lookup .finder{padding-inline:9px;gap:4px}
+ .launch-home .lookup .suggest{max-width:min(40vw - 24px,321px);max-height:calc(100dvh - 130px)}
+ .launch-home #launcher-dock:has(#quick-query:focus){justify-content:flex-end}
+ .launch-home .widget-grid{gap:10px}
+ .launch-home .launch-grid{padding-block:9px}
+ .launch-home .launcher-icon{font-size:11px}
+ .launch-home .w-clock.size-2 .w-inner{min-height:64px}
+ .launch-home .w-clock.size-2 img{width:12%;max-width:62px}
+ .launch-home main{padding-bottom:12px}
 }
