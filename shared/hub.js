@@ -176,7 +176,8 @@ document.addEventListener('scroll',ev=>{
 },true)
 function dock(){
  const bar=edit?
-  `<div class="edit-actions"><span>${I('pin',15)} タップで先頭に固定</span>${button('order','並べ替え','soft')}</div>`:
+  `<div class="edit-actions"><span></span>${button('order','アプリの並べ替え','soft')}</div>
+   <div class="widget-actions" role="group" aria-label="選択したウィジェットを編集" hidden></div>`:
   `<div class="app-find"><div class="lookup">${finder('quick-query','アプリ・教材を検索')}<div id="quick-list" class="suggest" hidden></div></div>
   <a class="drawer-button" aria-label="アプリ一覧" href="#/apps">${I('drawer',17)}一覧</a></div>`
  return bar+`<section id="quick-apps" aria-label="マイアプリ">${quickApps()}</section>`
@@ -270,6 +271,37 @@ function repaint(){
 function resetSearch(){
  group='';query=''
  if($('#app-query'))$('#app-query').value=''
+}
+// Drag the sheet's title, leaving its scrollable choices and form fields alone.
+function enableHomeSheets(dialog){
+ let pull
+ const release=ev=>{
+  if(!pull||pull.pointer!==ev.pointerId)return
+  const dismiss=ev.type==='pointerup'&&pull.offset>Math.min(94,dialog.offsetHeight*.25)
+  pull=null
+  dialog.classList.remove('pulling')
+  dialog.style.removeProperty('--pull')
+  if(dismiss)dialog.close()
+ }
+ dialog.addEventListener('pointerdown',ev=>{
+  if(screen!=='home'||!ev.isPrimary||ev.button!==0||ev.target.closest('button')||
+     !ev.target.closest('dialog>.row:first-child'))return
+  ev.preventDefault()
+  dialog.setPointerCapture(ev.pointerId)
+  pull={pointer:ev.pointerId,y:ev.clientY,offset:0}
+  dialog.classList.add('pulling')
+ })
+ dialog.addEventListener('pointermove',ev=>{
+  if(pull?.pointer!==ev.pointerId)return
+  pull.offset=Math.max(0,ev.clientY-pull.y)
+  dialog.style.setProperty('--pull',pull.offset+'px')
+ })
+ for(const name of ['pointerup','pointercancel','lostpointercapture'])dialog.addEventListener(name,release)
+ dialog.addEventListener('click',ev=>{
+  if(screen!=='home'||ev.target!==dialog||dialog.querySelector('form'))return
+  const r=dialog.getBoundingClientRect()
+  if(ev.clientY<r.top||ev.clientY>r.bottom||ev.clientX<r.left||ev.clientX>r.right)dialog.close()
+ })
 }
 // A hold should not also launch an app. Cancel the hold as soon as a swipe begins.
 let hold
@@ -394,7 +426,10 @@ window.addEventListener('storage',ev=>{
  }
  if(screen==='home'&&ev.key?.startsWith('myhome.summary.'))widgets.render()
 })
-export function initHub(popup,notify,warn){showPopup=popup;feedback=notify;showWarning=warn}
+export function initHub(popup,notify,warn){
+ showPopup=popup;feedback=notify;showWarning=warn
+ enableHomeSheets($('dialog'))
+}
 export function showHub(path){
  leaveHub()
  const [section,term]=path.split('?')[0].split('/')

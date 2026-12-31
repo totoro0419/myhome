@@ -37,6 +37,54 @@ def check(browser, base):
     def order():
         return widgets.evaluate_all('els => els.map(el => el.dataset.kind)')
 
+    def add(kind):
+        find('header [data-hub="widgets"]').tap()
+        find(f'[data-hub="widget-add:{kind}"]').tap()
+
+    def home_layout():
+        # Capture the home underneath overlays, including offscreen widgets.
+        return page.evaluate("""() => {
+            const main = document.querySelector('main')
+            const result = {scroll: [main.scrollTop, main.scrollHeight,
+                document.querySelector('.app-rail').scrollLeft]}
+            for (const selector of ['header', 'main', '.home-widget', '.w-body',
+                    '.w-timer [data-quick]:not([hidden])', '#launcher-dock',
+                    '#quick-apps', '.launcher-icon']) {
+                result[selector] = Array.from(document.querySelectorAll(selector), el => {
+                    const {x, y, width, height} = el.getBoundingClientRect()
+                    return [x, y, width, height]
+                })
+            }
+            return result
+        }""")
+
+    def check_stable_edit():
+        before = home_layout()
+        assert len(before['.w-timer [data-quick]:not([hidden])']) == 3
+
+        def unchanged(step):
+            after = home_layout()
+            for key in before:
+                assert after[key] == before[key], (
+                    step, page.viewport_size, key, before[key], after[key])
+
+        layout.tap()
+        expect(find('.w-timer .w-body')).to_have_js_property('inert', True)
+        unchanged('edit')
+        find('header [data-hub="widgets"]').tap()
+        expect(find('dialog[open] .widget-options')).to_be_visible()
+        unchanged('open gallery')
+        find('dialog[open] [data-do="close"]').first.tap()
+        expect(find('dialog[open]')).to_have_count(0)
+        unchanged('dismiss gallery')
+        if before['scroll'][0] == 0:
+            find('.w-timer [data-select-widget]').tap()
+            expect(find('#launcher-dock [data-resize]')).to_be_visible()
+            unchanged('select widget')
+        layout.tap()
+        expect(find('.w-timer .w-body')).to_have_js_property('inert', False)
+        unchanged('done')
+
     def check_widths():
         for width, height in [(1280, 768), (820, 1180), (320, 600), (390, 844)]:
             page.set_viewport_size({'width': width, 'height': height})
@@ -49,14 +97,52 @@ def check(browser, base):
             assert not outside, (width, outside)
 
     page.goto(base)
+    expect(widgets).to_have_count(3)
+    assert order() == ['clock', 'study', 'timer'], order()
+    for width, height in [(320, 600), (1280, 768), (390, 844)]:
+        page.set_viewport_size({'width': width, 'height': height})
+        check_stable_edit()
+
+    # A single touch can enter editing and move a widget without following
+    # its link. Pulling down the sheet dismisses only the gallery.
+    session = page.context.new_cdp_session(page)
+
+    def touch(phase, xy=None):
+        points = [] if xy is None else [dict(x=xy[0], y=xy[1])]
+        session.send('Input.dispatchTouchEvent',
+                     dict(type='touch' + phase, touchPoints=points))
+
+    def center(selector):
+        box = find(selector).bounding_box()
+        return box['x']+box['width']/2, box['y']+box['height']/2
+
+    touch('Start', center('.w-timer-link'))
+    expect(find('.w-timer.selected')).to_be_visible()
+    touch('Move', center('.w-study'))
+    touch('End')
+    assert order() == ['clock', 'timer', 'study']
+    find('#launcher-dock [data-move="1"]').tap()
+    assert order() == ['clock', 'study', 'timer']
+    snapshot = home_layout()
+    find('header [data-hub="widgets"]').tap()
+    x, y = center('dialog[open] #dialogTitle')
+    touch('Start', (x, y))
+    touch('Move', (x, y + 145))
+    touch('End')
+    expect(find('dialog[open]')).to_have_count(0)
+    assert home_layout() == snapshot
+    expect(find('.w-timer.selected')).to_be_visible()
+    layout.tap()
+    session.detach()
+
+    # The course shortcut is opt-in and stays on the home after a reload.
+    add('course')
     expect(widgets).to_have_count(4)
     initial = order()
-    assert sorted(initial) == ['clock', 'course', 'study', 'timer'], initial
+    assert initial == ['clock', 'study', 'timer', 'course'], initial
     check_widths()
 
-    # Use the gallery once and reload immediately, before making other changes.
-    find('[data-hub="widgets"]:visible').first.tap()
-    find('[data-hub="widget-add:week"]:visible').first.tap()
+    add('week')
     expect(week).to_be_visible()
     added = order()
     assert added == initial + ['week'], added
@@ -72,13 +158,14 @@ def check(browser, base):
     i = added.index('week')
     expected = added.copy()
     expected[i], expected[i-1] = expected[i-1], expected[i]
-    week.locator('[data-move="-1"]').tap()
+    week.locator('[data-select-widget]').tap()
+    find('#launcher-dock [data-move="-1"]').tap()
     assert order() == expected, (expected, order())
-    week.locator('[data-move="1"]').tap()
+    find('#launcher-dock [data-move="1"]').tap()
     assert order() == added
-    week.locator('[data-move="-1"]').tap()
+    find('#launcher-dock [data-move="-1"]').tap()
     assert order() == expected, (expected, order())
-    week.locator('[data-resize]').tap()
+    find('#launcher-dock [data-resize]').tap()
     layout.tap()
     after = week.bounding_box()['width']
     assert before > after * 1.5, (before, after)
@@ -109,9 +196,7 @@ def check(browser, base):
     find('[data-undo]').click()
     assert order()[0] == 'clock'
     layout.tap()
-    def add(kind):
-        find('header [data-hub="widgets"]').tap()
-        find(f'[data-hub="widget-add:{kind}"]').tap()
+
     for text in ['English', '<b>Math</b>']:
         add('memo')
         find('.w-config textarea').fill(text)
@@ -148,6 +233,8 @@ def check(browser, base):
         find('main').evaluate(f'el => el.scrollTop = {position}')
         expect(icons.first).to_be_in_viewport(ratio=1)
         expect(icons.nth(4)).to_be_in_viewport(ratio=1)
+    assert find('main').evaluate('el => el.scrollTop') > 0
+    check_stable_edit()
     find('.launcher-icon[data-open="history"]').tap()
     expect(find('#study-today')).to_be_visible()
     find('header .brand').tap()
@@ -212,6 +299,7 @@ def check(browser, base):
     expect(icons.nth(5)).not_to_be_in_viewport()
     find('[data-hub="page:1"]').tap()
     expect(icons.nth(5)).to_be_in_viewport(ratio=1)
+    check_stable_edit()
     find('[data-hub="page:0"]').tap()
     expect(icons.first).to_be_in_viewport(ratio=1)
     find('.launcher-icon[data-open="adjectives"]').tap()

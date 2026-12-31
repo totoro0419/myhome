@@ -10,14 +10,14 @@ body.hub{
  overflow:hidden;border:6px solid #fff;border-radius:45px;background:#f5f7ff;
  box-shadow:0 24px 65px #38499029,0 3px 14px #3c56991a,0 0 0 1px #a6b5e258
 }
-body.launch-home{background: url(horizon.svg) 54% 0/159% 322px no-repeat,radial-gradient(ellipse 100% 40% at 92% 97%,#d4e6ff,transparent),linear-gradient(#f7f9fe 305px,#eef0ff 70%,#dfdcff)}
+body.launch-home{background:#cad8ff url(horizon.svg) 50% 56%/cover no-repeat}
 .hub header{flex:none;padding:calc(7px + env(safe-area-inset-top)) var(--gutter) 4px;position:relative;z-index:1}
 .hub header .wrap{height:48px;width:100%;gap:6px}
 .hub .brand{font-size:18px;gap:6px;letter-spacing:-.7px}
 .hub .brand img{width:26px;height:26px}
 .hub header .tools{gap:6px;margin:0 0 0 auto}
 .hub header .circle{width:40px;min-height:40px;height:40px;background:#ffffffa6;border:1px solid #ffffffd9;box-shadow:0 2px 6px #4756a009}
-.hub header .circle[aria-pressed=true]{width:auto;border-radius:23px;padding:0 12px;background:#fff;gap:4px;color:var(--accent)}
+.hub header .circle[aria-pressed=true]{background:#fff;color:var(--accent)}
 .hub header .nav-apps{height:40px;font-size:13px}
 .hub header .study-live:not([hidden]){min-height:36px;padding:0 8px;font-size:12px;gap:4px}
 .hub main{width:100%;flex:1;min-height:0;padding:0 var(--gutter) 24px;margin:0;overflow-y:auto;overflow-x:hidden;overscroll-behavior:contain;scrollbar-width:none;scroll-padding-block:18px}
@@ -47,8 +47,8 @@ body.launch-home{background: url(horizon.svg) 54% 0/159% 322px no-repeat,radial-
 .hub dialog h2{font-size:19px}
 .hub #toast:not(:empty),#w-undo{position:absolute;bottom:calc(90px + env(safe-area-inset-bottom));min-width:0;width:max-content;max-width:92%;font-size:13px}
 #launcher-dock:empty{display:none}
-#launcher-dock{position:relative;flex:none;z-index:3;display:flex;gap:10px;align-items:center;padding:10px var(--gutter) calc(19px + env(safe-area-inset-bottom));background:linear-gradient(transparent,#dfdfff90)}
-#launcher-dock:after{content:"";position:absolute;bottom:calc(6px + env(safe-area-inset-bottom));left:50%;transform:translateX(-50%);width:28%;height:4px;border-radius:9px;background:#54598854}
+#launcher-dock{position:relative;flex:none;z-index:3;display:flex;gap:10px;align-items:center;padding:10px var(--gutter) calc(19px + env(safe-area-inset-bottom));background:linear-gradient(transparent,#b4bafc50)}
+#launcher-dock:after{content:"";position:absolute;bottom:calc(6px + env(safe-area-inset-bottom));left:50%;transform:translateX(-50%);width:28%;height:4px;border-radius:9px;background:#f6f8ff93}
 .lookup{flex:1;min-width:0;position:relative}
 .lookup .finder,.drawer-button{background:var(--glass);box-shadow:0 3px 13px #424e9b0d,inset 0 1px 1px #fff;backdrop-filter:blur(20px);border:1px solid #fff}
 .lookup .finder{height:51px;border-radius:28px;padding:0 16px;gap:10px}
@@ -132,17 +132,44 @@ body.launch-home{background: url(horizon.svg) 54% 0/159% 322px no-repeat,radial-
 .w-stars .w-label svg{color:#d24280}
 .w-review .w-label svg{color:#df7023}
 /* Gallery, configuration and layout controls */
-.hub dialog:has(.widget-options){padding-top:0}
-.hub dialog:has(.widget-options)>.row{position:sticky;top:0;background:#fff;z-index:1;padding:12px 0}
-.widget-options h3{font-size:14px;margin:16px 0 3px;color:#687695}
-.widget-option{width:100%;display:flex;gap:12px;align-items:center;text-align:left;min-height:65px;border-radius:13px;padding:8px}
-.widget-option .badge{width:41px;height:41px;border-radius:13px}
-.widget-option span:nth-child(2){min-width:0;flex:1;display:grid;gap:2px}
-.widget-option b{font-size:14px}
-.widget-option small{font-size:11px;color:#536480}
-.widget-option:disabled{opacity:.68}
+/* Keep sheets inside the phone, including the desktop shell. */
+.launch-home{
+ --sheet-width:min(calc(100vw - 12px),408px);
+ --sheet-height:min(calc(100dvh - 46px),838px);
+ --sheet-radius:38px
+}
+body.launch-home dialog{
+ position:fixed;top:auto;inset-inline:0;bottom:calc((100dvh - var(--sheet-height))/2);
+ margin:0 auto;width:var(--sheet-width);max-width:100vw;max-height:calc(var(--sheet-height)*.82);
+ padding:0 16px calc(22px + env(safe-area-inset-bottom));border-radius:28px 28px var(--sheet-radius) var(--sheet-radius);
+ background:#f8faff;box-shadow:0 -12px 36px #2534671a;overflow:auto;scrollbar-width:none
+}
+.launch-home dialog::backdrop{
+ inset:0;margin:auto;width:var(--sheet-width);height:var(--sheet-height);border-radius:var(--sheet-radius);
+ background:#1b2b5433;backdrop-filter:none
+}
+.launch-home dialog[open]{translate:0 var(--pull,0px);clip-path:inset(0 0 var(--pull,0px) round 28px 28px var(--sheet-radius) var(--sheet-radius))}
+.launch-home dialog.pulling>.row:first-child{cursor:grabbing}
+.launch-home dialog>.row:first-child{
+ position:sticky;top:0;z-index:2;background:#f8faff;padding:16px 0 6px 5px;touch-action:none;cursor:grab
+}
+.launch-home dialog>.row:first-child:before{
+ content:"";position:absolute;top:9px;left:50%;width:38px;margin-left:-19px;height:4px;border-radius:5px;background:#c2cbe3
+}
+.launch-home dialog>.row:first-child button{border-radius:50%;background:#eaedf8;min-height:36px;width:36px}
+body.launch-home dialog:has(.widget-options){max-height:calc(var(--sheet-height)*.62)}
+.widget-options{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;padding-top:6px}
+.widget-option{display:flex;gap:8px;align-items:center;text-align:left;min-height:65px;border-radius:18px;padding:9px;
+ background:white;box-shadow:0 2px 8px #293d8310,inset 0 0 0 1px #eaf0fc}
+.widget-option .badge{width:36px;height:36px;border-radius:12px}
+.widget-option b{font-size:13px;font-weight:600;line-height:1.35;flex:1;letter-spacing:-.025em}
 .widget-option>svg{color:var(--accent)}
-.widget-option.add-shortcut{background:#f0f3ff}
+@media(max-width:375px){
+ body.launch-home dialog{padding-inline:12px}
+ .widget-option{padding:7px;gap:5px;min-height:59px}
+ .widget-option .badge{width:32px;height:32px}
+ .widget-option b{font-size:12px}
+}
 .w-config fieldset{border:0;margin:12px 0;padding:0;display:flex;gap:8px}
 .w-config label,.w-config legend{font-size:14px;font-weight:600}
 .w-config fieldset label{display:flex;align-items:center;gap:4px}
@@ -150,29 +177,49 @@ body.launch-home{background: url(horizon.svg) 54% 0/159% 322px no-repeat,radial-
 .w-config fieldset input{padding-inline:3px;text-align:center}
 .w-config .primary{width:100%;margin-top:12px}
 .w-config .fail{font-size:13px}
-.arranging .widget-grid{gap:25px 12px;padding-top:14px}
-.arranging .home-widget{padding:15px 0 43px;border-radius:24px;background:#ffffff82;box-shadow:0 0 0 1px #fff}
-.arranging .w-body{opacity:.91}
-.w-tools{position:absolute;inset:0;user-select:none}
-.w-tools [data-remove],.w-tools [data-handle]{position:absolute;top:-10px;display:grid;place-items:center;height:40px;width:40px;border-radius:50%;background:white;box-shadow:0 3px 10px #49559922;color:#5868a1}
-.w-tools [data-remove]{left:-2px;color:#c03956}
-.w-tools [data-handle]{right:-2px;cursor:grab;touch-action:none}
-.w-tools div{position:absolute;bottom:0;display:flex;width:100%;justify-content:center;color:#415287}
-.w-tools div button{height:43px;width:44px;display:grid;place-items:center}
-.w-tools button:disabled{opacity:.26}
+/* Editing never changes the grid tracks, card dimensions or the scrollport. */
+.w-tools,[data-select-widget]{position:absolute;inset:0;border-radius:24px;user-select:none}
+.w-tools{box-shadow:inset 0 0 0 1px #fff9}
+.arranging :is(.log-link>svg,.w-timer-link .w-label>svg:last-child){visibility:hidden}
+.w-tools [data-select-widget]{width:100%;height:100%;touch-action:pan-y;transition:box-shadow .16s}
+.w-tools [data-select-widget][aria-pressed=true]{box-shadow:0 0 0 2.5px #5356eb,0 0 0 5px #fffe}
+.w-tools [data-remove],.w-tools [data-handle]{position:absolute;top:-5px;display:grid;place-items:center;height:40px;width:40px;color:#475777;border-radius:50%;isolation:isolate}
+.w-tools [data-remove]:before,.w-tools [data-handle]:before{
+ content:"";position:absolute;inset:7px;border-radius:50%;background:white;box-shadow:0 2px 8px #33447d33,0 0 0 1px #7487d116;z-index:-1
+}
+.home-widget:not(:first-child):not(.size-1:first-child + .size-1) .w-tools :is([data-remove],[data-handle]){top:-17px}
+.w-tools [data-remove]{left:-4px;color:#c43e53}
+.w-tools [data-handle]{right:-4px;cursor:grab;touch-action:none}
+.w-tools [data-handle]:before{background:#f8faffeb}
+.w-tools [data-remove] svg{stroke-width:2.6}
+.w-tools [data-select-widget]:active{transform:none}
 #w-undo{z-index:5;left:50%;transform:translateX(-50%);padding:6px 12px 6px 15px;border-radius:17px;background:#303b67;color:white;box-shadow:0 6px 20px #29366430}
 #w-undo button{padding:8px;margin-left:6px;color:#afdcff;font-weight:700}
 .home-widget.dragging,.home-widget.dragging *{pointer-events:none;cursor:grabbing}
 .home-widget.dragging{z-index:4;opacity:.94;box-shadow:0 8px 25px #3b4c8d3b}
 .drop-spot{outline:3px solid #6b6bf3;outline-offset:2px}
-@media(hover:hover){.widget-option:enabled:hover,.w-tools button:enabled:hover{background:#e6eaff}.w-timer-controls button:hover{transform:scale(1.07)}.w-inner:is(a,button):hover{background:#fff4}}
+@media(hover:hover){.widget-option:enabled:hover,[data-remove]:hover:before,.widget-actions button:enabled:hover{background:#e6eaff}.w-timer-controls button:hover{transform:scale(1.07)}.w-inner:is(a,button):hover{background:#fff4}}
 @media(prefers-reduced-motion:no-preference){
  .home-widget .w-body,.launcher-icon .badge,.drawer-button{transition:transform .18s ease}
- .home-widget:not(.w-clock,.w-timer):has(:active) .w-body,.launcher-icon:active .badge,.drawer-button:active{transform:scale(.95)}
- .hub dialog[open]{animation:show-sheet .2s cubic-bezier(.2,.7,.2,1)}
+ .launch-home:not(.arranging) .home-widget:not(.w-clock,.w-timer):has(:active) .w-body,.launcher-icon:active .badge,.drawer-button:active{transform:scale(.95)}
+ .hub:not(.launch-home) dialog[open]{animation:show-sheet .2s cubic-bezier(.2,.7,.2,1)}
+ .launch-home dialog:not(.pulling){
+  transition:translate .24s cubic-bezier(.2,.8,.25,1),clip-path .24s cubic-bezier(.2,.8,.25,1),display .24s allow-discrete,overlay .24s allow-discrete
+ }
+ .launch-home dialog::backdrop{transition:opacity .2s,display .2s allow-discrete,overlay .2s allow-discrete}
+ .launch-home dialog:not([open]){translate:0 100%;clip-path:inset(0 0 100%)}
+ .launch-home dialog:not([open])::backdrop{opacity:0}
+ @starting-style{
+  .launch-home dialog[open]{translate:0 100%;clip-path:inset(0 0 100%)}
+  .launch-home dialog[open]::backdrop{opacity:0}
+ }
+ .w-tools [data-remove]:before,.w-tools [data-handle]:before,.pin-flag,.widget-actions:not([hidden]){animation:editor-in .17s ease-out}
+ @keyframes editor-in{from{opacity:0;scale:.94}}
+
  @keyframes show-sheet{from{opacity:.25;transform:translateY(16px) scale(.98)}}
 }
 @media(max-width:530px),(max-height:540px){
+ body.launch-home{--sheet-width:min(100vw,530px);--sheet-height:100dvh;--sheet-radius:0px}
  body.hub{border:none;border-radius:0;width:min(100vw,530px);height:100dvh;box-shadow:none}
  .hub dialog{width:min(530px,100vw);max-width:100vw;max-height:86dvh;margin:auto auto 0;border-radius:26px 26px 0 0;padding-bottom:calc(20px + env(safe-area-inset-bottom))}
 }
@@ -200,17 +247,33 @@ body.launch-home{background: url(horizon.svg) 54% 0/159% 322px no-repeat,radial-
 }
 
 /* The dock stays anchored while the widgets scroll. */
-.hub header .edit-home{width:auto;gap:5px;padding:0 12px;border-radius:22px}
+.hub header .edit-home{width:76px;gap:5px;padding:0;border-radius:22px}
 .hub .brand{white-space:nowrap}
 #launcher-dock{flex-direction:column;align-items:stretch;gap:11px;padding:8px 14px calc(17px + env(safe-area-inset-bottom));box-shadow:0 -12px 30px #50589706}
-.app-find,.edit-actions{display:flex;gap:9px;align-items:center;width:100%}
-.edit-actions{justify-content:space-between;padding:0 4px;font-size:13px;color:#384771}
-.edit-actions span{display:inline-flex;gap:6px;align-items:center}
-.edit-actions .soft{min-height:42px;padding:8px 14px}
+.app-find,.edit-actions,.widget-actions{display:flex;gap:9px;align-items:center;width:100%;height:46px;flex:none}
+.edit-actions[hidden],.widget-actions[hidden]{display:none}
+.edit-actions,.widget-actions{border-radius:24px;color:#34416a;background:#ffffffe0;box-shadow:0 3px 13px #424e9b0d;backdrop-filter:blur(20px)}
+.edit-actions{justify-content:space-between;padding:0 4px 0 14px;font-size:13px;gap:4px}
+.edit-actions span{display:inline-flex;gap:6px;align-items:center;white-space:nowrap}
+.edit-actions span button{height:42px;display:flex;gap:5px;align-items:center;color:var(--accent)}
+.edit-actions .soft{min-height:38px;padding:0 12px;border-radius:24px;font-size:13px;white-space:nowrap}
+.widget-actions{padding-inline:14px 2px;gap:0}
+.widget-actions b{flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-size:13px}
+.widget-actions button{width:42px;height:42px;display:inline-flex;align-items:center;justify-content:center;gap:4px;border-radius:22px;font-size:13px}
+.widget-actions [data-resize]{background:var(--soft);color:var(--accent);width:78px;height:38px;font-weight:600}
+.widget-actions [data-deselect]{color:#657092}
+.launch-home .widget-grid,.launch-home main{-webkit-touch-callout:none;user-select:none}
+@media(max-width:350px),(max-height:530px) and (min-width:621px){
+ .edit-actions{font-size:12px;padding-left:10px}
+ .edit-actions .soft{font-size:12px;padding-inline:9px}
+ .widget-actions b{font-size:12px}
+ .widget-actions button{width:39px}
+ .widget-actions [data-resize]{width:68px}
+}
 .lookup .finder,.drawer-button{height:46px;min-height:46px}
 .drawer-button{width:auto;padding:0 16px;font-size:14px;font-weight:650;display:flex;align-items:center;gap:7px;border-radius:24px}
 .lookup .suggest{width:calc(100% + 93px);max-width:calc(100vw - 28px);max-height:min(416px,calc(100dvh - 234px))}
-#quick-apps{background:#ffffffa8;box-shadow:0 4px 15px #4953a111,inset 0 0 0 1px #fff;border-radius:26px;backdrop-filter:blur(16px)}
+#quick-apps{background:#ffffffbb;box-shadow:0 4px 15px #4953a111,inset 0 0 0 1px #fff;border-radius:26px;backdrop-filter:blur(16px)}
 .app-rail{display:flex;overflow-x:auto;scroll-snap-type:x mandatory;scrollbar-width:none;overscroll-behavior-x:contain;border-radius:inherit}
 .app-rail::-webkit-scrollbar{display:none}
 .launch-home .launch-grid{display:grid;margin:0;grid-template-columns:repeat(5,minmax(0,1fr));gap:0;flex:0 0 100%;padding:11px 5px 10px;scroll-snap-align:start}
@@ -240,7 +303,7 @@ body.launch-home{background: url(horizon.svg) 54% 0/159% 322px no-repeat,radial-
 .quick-session .session-message{min-height:40px;display:flex;align-items:center;margin:8px 0;line-height:1.4}
 .quick-session .session-message [data-log-undo]{flex:none}
 #w-undo button{pointer-events:auto}
-.arranging #quick-apps{background:#ffffffe0}
+.arranging #quick-apps{background:#ffffffc7}
 .hub #quick-apps .launcher-icon:focus-visible{outline-offset:-2px}
 .hub .w-next{width:auto;display:inline-flex;align-items:center;font-size:13px;font-weight:650;padding:0 8px 0 12px;border-radius:25px;min-height:42px}
 .w-study .w-inner,.w-timer .w-inner{padding:15px 12px 12px;align-items:stretch;gap:9px}
@@ -334,10 +397,15 @@ dialog .quick-session .w-timer .w-timer-controls [data-quick=toggle]:not([data-a
 @media(max-height:530px) and (min-width:621px){
  body.launch-home{width:100vw;display:grid;grid-template-columns:1fr min(40vw,345px);grid-template-rows:auto auto minmax(0,1fr)}
  .launch-home header,.launch-home #warning{grid-column:span 2}
+ body.launch-home{--sheet-width:100vw}
+ .widget-options{grid-template-columns:repeat(3,minmax(0,1fr))}
  .launch-home #toast:empty{position:absolute}
  .launch-home:has(.page-dots) #toast:not(:empty),.launch-home:has(.page-dots) #w-undo,.launch-home #toast:not(:empty),.launch-home #w-undo{bottom:10px;left:auto;right:6px;transform:none;font-size:12px;padding:7px 10px}
  .launch-home .finder input::placeholder{font-size:12px;text-overflow:ellipsis}
  .launch-home .edit-actions{font-size:11px}
+ .launch-home .edit-actions span svg{display:none}
+ .launch-home .widget-actions [data-resize]{font-size:0;width:39px;gap:0}
+ .launch-home .widget-actions{padding-left:7px}
  .launch-home .edit-actions .soft{padding-inline:7px;font-size:12px}
  .launch-home #launcher-dock{justify-content:center;gap:12px;padding:0 12px calc(15px + env(safe-area-inset-bottom));min-width:0}
  .launch-home .drawer-button{padding-inline:10px}

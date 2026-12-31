@@ -15,7 +15,7 @@ const specs={
  review:['復習リスト','review','今復習できる項目数',1,1],
  stars:['しおり','save','保存したしおりの数',1,2]
 }
-const defaults=['clock','study','timer','course']
+const defaults=['clock','study','timer']
 const repeatable=kind=>['memo','countdown'].includes(kind)
 const newItem=kind=>({kind,id:crypto.randomUUID(),size:specs[kind][3]})
 const $=s=>document.querySelector(s)
@@ -38,7 +38,7 @@ function load(){
 }
 
 export function createWidgets({e,popup,warn,notify,courses,summary,tracker,refreshTime,onEdit}){
- let widgets=[],editing=false,shownTimer=null,busy=false,displayDate,displayDay,undoTimer,removed,drag,press
+ let widgets=[],editing=false,selected=null,shownTimer=null,busy=false,displayDate,displayDay,undoTimer,removed,drag,press
  const title=(w)=>specs[w.kind][0]
  const label=(icon,name)=>`<span class="w-label">${glyph(icon)}${e(name)}</span>`
  const courseWidget=()=>{
@@ -128,18 +128,41 @@ export function createWidgets({e,popup,warn,notify,courses,summary,tracker,refre
    }
   }
  }
- function controls(w,index){
-  const tool=(name,attr,icon,disabled=false)=>`<button aria-label="${name}" title="${name}" ${attr} ${disabled?'disabled':''}>${I(icon,18)}</button>`
+ function controls(w){
   return `<div class="w-tools">
-   ${tool('ホームから外す','data-remove','minus')}
-   <span data-handle title="ドラッグで移動">${I('grip',19)}</span>
-   <div>${tool('前に移動','data-move="-1"','left',!index)}
-    ${tool(w.size===1?'横長にする':'小さくする','data-resize',w.size===1?'expand':'shrink')}
-    ${tool('後ろに移動','data-move="1"','right',index===widgets.length-1)}</div></div>`
+   <button data-select-widget aria-label="${title(w)}を選択" aria-pressed="false"></button>
+   <button data-remove aria-label="${title(w)}をホームから外す" title="ホームから外す">${I('minus',16)}</button>
+   <span data-handle title="ドラッグで移動">${I('grip',16)}</span>
+  </div>`
+ }
+ function selectWidget(id){
+  const index=widgets.findIndex(w=>w.id===id),w=widgets[index]
+  selected=w?.id??null
+  for(const node of $('#widgets').children){
+   const active=node.dataset.id===selected
+   node.classList.toggle('selected',active)
+   node.querySelector('[data-select-widget]')?.setAttribute('aria-pressed',String(active))
+  }
+  const tools=$('.widget-actions')
+  if(!tools)return
+  const actions=$('.edit-actions')
+  actions.hidden=!!w
+  actions.querySelector('span').innerHTML=widgets.length?I('tiles',16)+' ウィジェットを選択':
+   '<button data-hub="widgets">'+I('plus',16)+' 追加</button>'
+  tools.hidden=!w
+  if(!w){tools.replaceChildren();return}
+  const button=(name,attr,icon,disabled=false,label='')=>`<button aria-label="${name}" title="${name}" ${attr} ${disabled?'disabled':''}>${I(icon,18)}${label}</button>`
+  const focus=tools.contains(document.activeElement)?document.activeElement.getAttribute('aria-label'):null
+  tools.innerHTML=`<b>${title(w)}</b>
+   ${button('前に移動','data-move="-1"','left',!index)}
+   ${button(w.size===1?'横長にする':'小さくする','data-resize',w.size===1?'expand':'shrink',false,w.size===1?'横長':'小さく')}
+   ${button('後ろに移動','data-move="1"','right',index===widgets.length-1)}
+   ${button('選択を解除','data-deselect','x')}`
+  if(focus)(tools.querySelector(`[aria-label="${focus}"]:enabled`)||tools.querySelector('[data-resize]')).focus({preventScroll:true})
  }
  function markup(){
-  return widgets.map((w,i)=>`<section class="home-widget w-${w.kind} size-${w.size}" data-id="${w.id}" data-kind="${w.kind}" aria-label="${title(w)}">
-   <div class="w-body" ${editing?'inert':''}>${content(w)}</div>${editing?controls(w,i):''}</section>`).join('')
+  return widgets.map(w=>`<section class="home-widget w-${w.kind} size-${w.size}" data-id="${w.id}" data-kind="${w.kind}" aria-label="${title(w)}">
+   <div class="w-body" ${editing?'inert':''}>${content(w)}</div>${editing?controls(w):''}</section>`).join('')
  }
  function render(focus,scroll=false){
   const board=$('#widgets')
@@ -148,6 +171,7 @@ export function createWidgets({e,popup,warn,notify,courses,summary,tracker,refre
   const before=new Map([...board.children].map(el=>[el.dataset.id,el.getBoundingClientRect()]))
   board.innerHTML=markup()
   syncTimer(shownTimer)
+  if(editing)selectWidget(focus??selected)
   if(!reduceMotion.matches)for(const node of board.children){
    const old=before.get(node.dataset.id),next=node.getBoundingClientRect()
    if(!old)node.animate([{opacity:0,transform:'scale(.94)'},{opacity:1,transform:'none'}],{duration:210})
@@ -156,7 +180,7 @@ export function createWidgets({e,popup,warn,notify,courses,summary,tracker,refre
   if(focus){
    const el=board.querySelector('[data-id="'+focus+'"]')
    if(scroll)el?.scrollIntoView({block:'nearest',behavior:reduceMotion.matches?'instant':'smooth'})
-   el?.querySelector('[data-resize]')?.focus({preventScroll:true})
+   if(editing&&!$('.widget-actions')?.contains(document.activeElement))el?.querySelector('[data-select-widget]')?.focus({preventScroll:true})
   }
  }
  function save(id,scroll=false){
@@ -164,28 +188,34 @@ export function createWidgets({e,popup,warn,notify,courses,summary,tracker,refre
   catch{warn('ホームの配置を保存できませんでした。変更はこの画面だけに反映されます。')}
   render(id,scroll)
  }
- function toggleEdit(active=!editing){
+ function toggleEdit(active=!editing,id=null){
+  stopDrag()
   editing=active
+  selected=null
   document.body.classList.toggle('arranging',editing)
   const toggle=$('[data-hub="layout"]')
-  toggle.innerHTML=editing?I('check',19)+'完了':I('edit',16)+'編集'
+  toggle.innerHTML=editing?I('check',16)+'完了':I('edit',16)+'編集'
   toggle.setAttribute('aria-label',editing?'編集を完了':'ホームを編集')
   toggle.title=toggle.getAttribute('aria-label')
   toggle.setAttribute('aria-pressed',String(editing))
+  // Keep live content, bounds and scroll anchors intact. Edit controls are overlays.
+  for(const [i,node] of Array.from($('#widgets').children).entries()){
+   node.querySelector('.w-body').inert=editing
+   node.classList.remove('selected')
+   if(editing)node.insertAdjacentHTML('beforeend',controls(widgets[i]))
+   else node.querySelector('.w-tools')?.remove()
+  }
   onEdit(editing)
-  render()
+  if(editing)selectWidget(id)
  }
  function gallery(){
   const has=kind=>!repeatable(kind)&&widgets.some(w=>w.kind===kind)
-  const rows=Object.entries(specs).sort(([a],[b])=>Number(has(a))-Number(has(b))).map(([kind,[name,icon,help,,color]])=>{
-   const added=has(kind)
-   return `<button data-hub="widget-add:${kind}" class="widget-option" ${added?'disabled':''}>
-    <span class="badge color${color}">${I(icon,22)}</span><span><b>${name}</b><small>${help}</small></span>
-    ${added?'<small>追加済み</small>':I('plus',20)}</button>`
-  }).join('')
-  popup('ホームに追加',`<div class="widget-options">
-  <button class="widget-option add-shortcut" data-hub="add"><span class="badge color0">${I('link',22)}</span><span><b>Webショートカット</b><small>好きなサイトをアプリに追加</small></span>${I('right',19)}</button>
-  <h3>ウィジェット</h3>${rows}</div>`)
+  const rows=Object.entries(specs).filter(([kind])=>!has(kind)).map(([kind,[name,icon,help,,color]])=>
+   `<button data-hub="widget-add:${kind}" class="widget-option" aria-label="${name}を追加" title="${help}">
+    <span class="badge color${color}">${I(icon,21)}</span><b>${name}</b>${I('plus',15)}</button>`).join('')
+  popup('ホームに追加',`<div class="widget-options">${rows}
+   <button class="widget-option add-shortcut" data-hub="add" title="好きなサイトをアプリに追加">
+    <span class="badge color0">${I('link',21)}</span><b>Webリンク</b>${I('plus',15)}</button></div>`)
   $('dialog').scrollTop=0
  }
  function place(w){
@@ -367,46 +397,85 @@ export function createWidgets({e,popup,warn,notify,courses,summary,tracker,refre
   if(!$('#widgets'))return
   if(ev.target.closest('[data-undo]'))return undo()
   const node=ev.target.closest('.home-widget')
-  if(!node)return
-  const index=widgets.findIndex(w=>w.id===node.dataset.id),w=widgets[index]
   const b=ev.target.closest('button')
-  if(!b||!w)return
-  const d=b.dataset
-  if(b.hasAttribute('data-config'))return configure(w)
-  if(!editing)return
-  if(d.move)return move(index,index+Number(d.move))
+  if(editing&&ev.target.matches('main,#widgets')){
+   if(selected)selectWidget(null)
+   else toggleEdit(false)
+   return
+  }
+  if(!b||(!node&&!b.closest('.widget-actions')))return
+  if(b.hasAttribute('data-deselect'))return selectWidget(null)
+  const id=node?.dataset.id||selected
+  const index=widgets.findIndex(w=>w.id===id),w=widgets[index]
+  if(!w)return
+  if(!editing){
+   if(b.hasAttribute('data-config'))configure(w)
+   return
+  }
+  if(b.hasAttribute('data-select-widget'))return selectWidget(id===selected?null:id)
+  if(b.dataset.move)return move(index,index+Number(b.dataset.move))
   if(b.hasAttribute('data-resize')){w.size=3-w.size;save(w.id,true)}
   if(b.hasAttribute('data-remove'))remove(index)
  })
  document.addEventListener('keydown',ev=>{
   if(!$('#widgets')||!editing||$('dialog').open)return
-  if(ev.key==='Escape')toggleEdit(false)
+  if(ev.key==='Escape'){
+   if(selected)selectWidget(null)
+   else toggleEdit(false)
+  }
  })
  function stopDrag(commit=false){
   clearTimeout(press)
   if(!drag)return
   const {node,target,frame}=drag
   cancelAnimationFrame(frame)
+  node.removeEventListener('touchmove',keepDrag)
   drag=null
   node.style.transform=''
   node.classList.remove('dragging')
   target?.classList.remove('drop-spot')
   if(target&&commit)move(widgets.findIndex(w=>w.id===node.dataset.id),widgets.findIndex(w=>w.id===target.dataset.id))
  }
- document.addEventListener('pointerdown',ev=>{
-  const node=ev.target.closest('.home-widget')
-  if(!node||!ev.isPrimary||ev.button!==0||ev.target.closest('[data-quick],[data-log]'))return
-  const start={node,x:ev.clientX,y:ev.clientY,pointer:ev.pointerId}
-  if(!editing){
-   drag=start
-   press=setTimeout(()=>{drag=null;toggleEdit(true)},550)
-   return
+ let suppressRelease=false
+ document.addEventListener('click',ev=>{
+  if(suppressRelease&&ev.detail){
+   suppressRelease=false
+   ev.preventDefault()
+   ev.stopImmediatePropagation()
   }
-  if(!ev.target.closest('[data-handle]'))return
-  ev.preventDefault()
-  node.setPointerCapture(ev.pointerId)
-  node.classList.add('dragging')
+ },true)
+ function keepDrag(ev){
+  // Normal swipes scroll. Only a completed long press owns the gesture.
+  if(drag?.main&&ev.cancelable)ev.preventDefault()
+ }
+ function beginDrag(start){
+  const {node,pointer}=start
+  node.setPointerCapture(pointer)
   drag={...start,main:$('main'),offset:$('main').scrollTop}
+ }
+ document.addEventListener('pointerdown',ev=>{
+  if(!ev.isPrimary||ev.button!==0)return
+  suppressRelease=false
+  const node=ev.target.closest('.home-widget')||(!editing&&ev.target.matches('.launch-home main,#widgets')&&ev.target)
+  if(!node||ev.target.closest('[data-quick],[data-log],[data-remove]'))return
+  const start={node,x:ev.clientX,y:ev.clientY,pointer:ev.pointerId}
+  if(editing&&ev.target.closest('[data-handle]')){
+   ev.preventDefault()
+   selectWidget(node.dataset.id)
+   return beginDrag(start)
+  }
+  if(editing&&!ev.target.closest('[data-select-widget]'))return
+  drag=start
+  if(ev.pointerType==='touch')node.addEventListener('touchmove',keepDrag,{passive:false})
+  press=setTimeout(()=>{
+   if(!node.isConnected||$('dialog').open)return stopDrag()
+   drag=null
+   suppressRelease=true
+   if(!editing)toggleEdit(true,node.dataset.id)
+   else selectWidget(node.dataset.id)
+   if(node.dataset.id)beginDrag(start)
+   else node.removeEventListener('touchmove',keepDrag)
+  },480)
  })
  // Keep the grabbed widget under the pointer while scrolling a long home.
  function paintDrag(){
@@ -424,13 +493,18 @@ export function createWidgets({e,popup,warn,notify,courses,summary,tracker,refre
  document.addEventListener('pointermove',ev=>{
   if(!drag||drag.pointer!==ev.pointerId)return
   const dx=ev.clientX-drag.x,dy=ev.clientY-drag.y
-  if(!editing){if(Math.abs(dx)+Math.abs(dy)>9)stopDrag();return}
+  if(!drag.main){if(Math.abs(dx)+Math.abs(dy)>9)stopDrag();return}
+  if(!drag.moving){
+   if(Math.abs(dx)+Math.abs(dy)<6)return
+   drag.moving=true
+   drag.node.classList.add('dragging')
+  }
   cancelAnimationFrame(drag.frame)
   drag.clientX=ev.clientX;drag.clientY=ev.clientY
   paintDrag()
  })
- document.addEventListener('pointerup',()=>stopDrag(true))
- document.addEventListener('pointercancel',()=>stopDrag())
+ document.addEventListener('pointerup',ev=>{if(drag?.pointer===ev.pointerId)stopDrag(true)})
+ document.addEventListener('pointercancel',ev=>{if(drag?.pointer===ev.pointerId)stopDrag()})
  window.addEventListener('blur',()=>stopDrag())
  document.addEventListener('contextmenu',ev=>{if(ev.target.closest('.home-widget'))ev.preventDefault()})
  window.addEventListener('storage',ev=>{
@@ -451,12 +525,12 @@ export function createWidgets({e,popup,warn,notify,courses,summary,tracker,refre
  }
  return {
   mount(){
-   editing=false
+   editing=false;selected=null
    widgets=load()
    displayDate=iso(new Date());displayDay=today()
    return `<div class="widget-grid" id="widgets">${markup()}</div>`
   },
-  leave(){stopDrag();clearTimeout(undoTimer);removed=null;editing=false;document.body.classList.remove('arranging')},
+  leave(){stopDrag();clearTimeout(undoTimer);removed=null;editing=false;selected=null;document.body.classList.remove('arranging')},
   action,syncTimer,tick,render,openSession
  }
 }
