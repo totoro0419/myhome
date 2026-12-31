@@ -145,9 +145,12 @@ export function createWidgets({e,popup,warn,notify,courses,summary,tracker,refre
   }
   const tools=$('.widget-actions')
   if(!tools)return
+  $('.app-chosen')?.classList.remove('app-chosen')
+  delete tools.dataset.app
+  tools.setAttribute('aria-label','選択したウィジェットを編集')
   const actions=$('.edit-actions')
   actions.hidden=!!w
-  actions.querySelector('span').innerHTML=widgets.length?I('tiles',16)+' ウィジェットを選択':
+  actions.querySelector('span').innerHTML=widgets.length?I('tiles',16)+' ドラッグで移動':
    '<button data-hub="widgets">'+I('plus',16)+' 追加</button>'
   tools.hidden=!w
   if(!w){tools.replaceChildren();return}
@@ -399,7 +402,7 @@ export function createWidgets({e,popup,warn,notify,courses,summary,tracker,refre
   const node=ev.target.closest('.home-widget')
   const b=ev.target.closest('button')
   if(editing&&ev.target.matches('main,#widgets')){
-   if(selected)selectWidget(null)
+   if(selected||$('.app-chosen'))selectWidget(null)
    else toggleEdit(false)
    return
   }
@@ -420,7 +423,7 @@ export function createWidgets({e,popup,warn,notify,courses,summary,tracker,refre
  document.addEventListener('keydown',ev=>{
   if(!$('#widgets')||!editing||$('dialog').open)return
   if(ev.key==='Escape'){
-   if(selected)selectWidget(null)
+   if(selected||$('.app-chosen'))selectWidget(null)
    else toggleEdit(false)
   }
  })
@@ -531,6 +534,6 @@ export function createWidgets({e,popup,warn,notify,courses,summary,tracker,refre
    return `<div class="widget-grid" id="widgets">${markup()}</div>`
   },
   leave(){stopDrag();clearTimeout(undoTimer);removed=null;editing=false;selected=null;document.body.classList.remove('arranging')},
-  action,syncTimer,tick,render,openSession
+  unselect:()=>selectWidget(null),action,syncTimer,tick,render,openSession
  }
 }

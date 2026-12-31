@@ -27,7 +27,10 @@ body.launch-home{background:#cad8ff url(horizon.svg) 50% 56%/cover no-repeat}
 .hub .library-grid{grid-template-columns:minmax(0,1fr);gap:10px}
 .hub .lib-card{border-radius:18px;padding:5px 7px 5px 14px}
 .hub .lib-link{gap:11px}
-.hub .lib-link b{font-size:15px}
+.hub .lib-link b{font-size:15px;overflow-wrap:anywhere}
+.hub .lib-link>span:not(.badge){min-width:0;overflow-wrap:anywhere}
+.hub .lib-controls{align-self:center}
+.hub .lib-controls .icon{width:40px}
 .hub .lib-link small,.hub .match-row small{font-size:12px}
 .hub .lib-link .badge{width:45px;height:45px}
 .hub .log .badge{display:none}
@@ -276,7 +279,8 @@ body.launch-home dialog:has(.widget-options){max-height:calc(var(--sheet-height)
 #quick-apps{background:#ffffffbb;box-shadow:0 4px 15px #4953a111,inset 0 0 0 1px #fff;border-radius:26px;backdrop-filter:blur(16px)}
 .app-rail{display:flex;overflow-x:auto;scroll-snap-type:x mandatory;scrollbar-width:none;overscroll-behavior-x:contain;border-radius:inherit}
 .app-rail::-webkit-scrollbar{display:none}
-.launch-home .launch-grid{display:grid;margin:0;grid-template-columns:repeat(5,minmax(0,1fr));gap:0;flex:0 0 100%;padding:11px 5px 10px;scroll-snap-align:start}
+.launch-home .launch-grid{display:flex;justify-content:center;margin:0;gap:0;min-width:0;flex:0 0 100%;padding:11px 5px 10px;scroll-snap-align:start}
+.launch-grid .launcher-icon{flex:0 0 20%}
 .launch-home .launcher-icon{min-width:0;gap:6px;font-size:12px;padding:2px 0}
 .launch-home .launcher-icon .badge{width:49px;height:49px;border-radius:16px}
 .launch-home .launcher-icon .badge svg{width:26px;height:26px}
@@ -418,4 +422,30 @@ dialog .quick-session .w-timer .w-timer-controls [data-quick=toggle]:not([data-a
  .launch-home .w-clock.size-2 .w-inner{min-height:64px}
  .launch-home .w-clock.size-2 img{width:12%;max-width:62px}
  .launch-home main{padding-bottom:12px}
+}
+
+/* Icons can move between the four-column home grid and the paged dock. */
+#home-apps{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:14px 0;margin:18px -6px 0}
+#home-apps:empty{display:none}
+#home-apps .app-name{font-weight:650;color:#202c55;background:#ffffffc9;border-radius:9px;padding:1px 6px}
+#home-apps .launcher-icon{gap:4px}
+#home-apps .badge{box-shadow:0 4px 10px #33396829,inset 0 1px 1px #ffffff96}
+.empty-dock{min-height:88px;display:flex;gap:8px;place-content:center;align-items:center;font-size:13px;color:#40567d}
+.arranging .launcher-icon{touch-action:none;cursor:grab}
+.launcher-icon svg,.launcher-icon span{pointer-events:none}
+.app-chosen .badge{outline:3px solid var(--accent);outline-offset:2px}
+.launch-home .widget-actions .transfer{background:var(--soft);color:var(--accent);width:78px;height:38px;font-weight:600}
+.widget-actions[data-app] button:not(.transfer){width:40px}
+.moving-app,.moving-app *{cursor:grabbing!important;user-select:none}
+.moving-app .launcher-icon{pointer-events:none}
+.moving-app #quick-apps{outline:2px solid #ffffffc7}
+.moving-app .launcher-icon.app-slot .badge{background:#677ae625;box-shadow:none;border:2px dashed #6570d6;transform:none}
+.app-slot .badge svg,.app-slot .pin-flag,.app-slot .app-name,.app-slot .badge:before{opacity:0}
+.moving-app #home-apps .app-slot .badge{background:#ffffff77;border-color:#fff}
+.floating-app{position:fixed;top:0;left:0;pointer-events:none;z-index:15;width:54px;height:54px;border-radius:17px;will-change:transform;box-shadow:0 10px 18px #262c6745,0 1px 1px #ffffff66 inset}
+.floating-app svg{width:29px;height:29px}
+.floating-app.outside{opacity:.45}
+@media(max-width:350px),(max-height:530px) and (min-width:621px){
+ .launch-home .widget-actions .transfer{width:40px;gap:0;font-size:0}
+ .widget-actions[data-app] button:not(.transfer){width:37px}
 }

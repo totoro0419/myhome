@@ -1,3 +1,4 @@
+import {appGestures,relocate} from './app-move.js'
 import {createWidgets} from './widgets.js'
 import {KEY,today,fmt,clock,bounded,elapsedMs,signalEnd} from './study-clock.js'
 import catalog from '../catalog.js'
@@ -21,7 +22,7 @@ const category=c=>c.type==='course'?'教材':c.type==='utility'?'学習ツール
 const sum=(xs,fn)=>xs.reduce((acc,x)=>acc+fn(x),0)
 const keyFor=c=>'myhome.v1.'+c.id
 const summaries=new Map()
-let state,all,screen,query='',group='',edit=false,updateTimer,feedback,showPopup,showWarning
+let state,all,libraryItems,screen,query='',group='',edit=false,updateTimer,feedback,showPopup,showWarning
 const homeLink='<a href="#/" aria-label="MyHome ホーム" class="brand"><img src="shared/home.svg" width="34" height="34" alt="">MyHome</a>'
 
 const tracker=catalog.find(c=>c.id==='study-time')
@@ -84,12 +85,12 @@ export function remember(id){
 }
 function refresh(){
  state=prefs()
- all=[...catalog,...state.links.filter(x=>validURL(x.href))]
- // Catalog order is stable. Recency only determines the resume widget.
+ // Keep the library still when an app is pinned or moved from a search result.
+ libraryItems=[...catalog,...state.links.filter(x=>validURL(x.href))]
  const order=new Map((state.order||[]).map((id,i)=>[id,i]))
  const pinned=new Map(state.pins.map((id,i)=>[id,i]))
  const rank=id=>pinned.get(id)??(state.pins.length+(order.get(id)??order.size))
- all.sort((a,b)=>rank(a.id)-rank(b.id))
+ all=libraryItems.slice().sort((a,b)=>rank(a.id)-rank(b.id))
 }
 function persist(){
  try{localStorage.setItem(storage,JSON.stringify(state));return true}
@@ -109,6 +110,7 @@ function summary(c){
  return summaries.get(c.id)||read('myhome.summary.'+c.id,null)||saveSummary(c,read(keyFor(c),{log:[],skills:{},stars:[],miss:{}}))
 }
 export function leaveHub(){
+ cancelAppMove()
  clearInterval(updateTimer)
  widgets.leave()
  $('#launcher-dock').replaceChildren()
@@ -128,9 +130,9 @@ function header(){
   ${button('widgets',I('plus',23),'icon circle','ウィジェットを追加')}</div></div>`
  return `<div class="wrap">${homeLink}<div class="tools">${timeLink()}${screen==='home'?'<a href="#/apps" class="nav-apps">'+I('tiles',18)+'アプリ一覧</a>':'<a href="#/" class="nav-apps">'+I('home',18)+'ホーム</a>'}${screen==='apps'?'':button('add',I('plus',21),'icon circle','アプリを追加')}</div></div>`
 }
-function match(term){
+function match(term,items=all){
  const words=typing(term).split(/\s+/)
- return all.filter(c=>words.every(w=>typing([c.title,c.subject,c.category,category(c),...(c.topics||[])].join(' ')).includes(w)))
+ return items.filter(c=>words.every(w=>typing([c.title,c.subject,c.category,category(c),...(c.topics||[])].join(' ')).includes(w)))
 }
 function rowLink(c){
  return launch(c,`${tile(c)}<span><b>${e(c.title)}</b><small>${e(area(c))}</small></span>${I(external(c)?'external':'right',17)}`,'match-row')
@@ -147,18 +149,90 @@ function switchApps(){
  showPopup('アプリを切り替える',`${finder('switch-query','アプリを検索')}<div class="suggest" id="switch-list">${matches('')}</div><a href="#/apps" class="text">アプリ一覧へ${I('arrow',18)}</a>`)
  $('#switch-query').focus()
 }
+function appLayout(){
+ const catalogById=new Map(all.map(c=>[c.id,c]))
+ const ids=new Set(Array.isArray(state.home)?state.home:[])
+ return {home:[...ids].map(id=>catalogById.get(id)).filter(Boolean),dock:all.filter(c=>!ids.has(c.id))}
+}
 function appIcon(c){
  const pinned=state.pins.includes(c.id)
  const short=({adjectives:'形容詞', 'study-time':'タイマー', review:'復習',history:'学習記録'})[c.id]||c.title
- const name=`<span class="app-name">${e(short)}</span>`
- const inner=tile(c)+name
- if(edit)return button('pin:'+c.id,inner+'<span class="pin-flag">'+I('pin',14,pinned)+'</span>','launcher-icon'+(pinned?' pinned':''),c.title+'の固定を切り替え',`aria-pressed="${pinned}"`)
- return `<a class="launcher-icon" href="${e(href(c))}" title="${e(c.title)}" aria-label="${e(c.title)}" data-open="${c.id}" ${external(c)?'rel="noopener noreferrer"':''}>${inner}</a>`
+ const inner=tile(c)+`<span class="app-name">${e(short)}</span>`
+ const attr=`data-app="${c.id}" draggable="false"`
+ if(edit)return button('choose:'+c.id,inner+(pinned?'<span class="pin-flag">'+I('pin',14,true)+'</span>':''),'launcher-icon'+(pinned?' pinned':''),c.title+'を移動',attr)
+ return `<a class="launcher-icon" ${attr} href="${e(href(c))}" title="${e(c.title)}" aria-label="${e(c.title)}" data-open="${c.id}" ${external(c)?'rel="noopener noreferrer"':''}>${inner}</a>`
 }
-function quickApps(){
- const pages=Math.ceil(all.length/5)
- const rows=Array.from({length:pages},(_,i)=>`<div class="launch-grid">${all.slice(5*i,5*i+5).map(appIcon).join('')}</div>`).join('')
+function quickApps(items){
+ const pages=Math.ceil(items.length/5)
+ if(!pages)return '<div class="empty-dock">'+I('tiles',20)+'アプリをここにドラッグ</div>'
+ const rows=Array.from({length:pages},(_,i)=>`<div class="launch-grid">${items.slice(5*i,5*i+5).map(appIcon).join('')}</div>`).join('')
  return `<div class="app-rail">${rows}</div>${pages>1?`<div class="page-dots">${Array.from({length:pages},(_,i)=>button('page:'+i,'','page-dot',(i+1)+'ページ目',`aria-current="${!i}"`)).join('')}</div>`:''}`
+}
+function drawApps(layout=appLayout(),page=pageIndex()){
+ if(!$('#home-apps'))return
+ $('#home-apps').innerHTML=layout.home.map(appIcon).join('')
+ $('#quick-apps').innerHTML=quickApps(layout.dock)
+ const rail=$('.app-rail')
+ if(rail&&page)rail.scrollLeft=rail.clientWidth*page
+}
+function placeApp(id,area,index){
+ const before=appLayout()
+ if(!before.home.concat(before.dock).some(c=>c.id===id))return false
+ const next=relocate(before,id,area,index)
+ const pins=new Set(state.pins)
+ // Other pins stay intact. Crossing the divider changes only the moved app.
+ if(area==='home')pins.delete(id)
+ else{
+  const at=next.dock.findIndex(c=>c.id===id)
+  if(pins.has(next.dock[at+1]?.id))pins.add(id)
+  else if(at>0&&!pins.has(next.dock[at-1].id))pins.delete(id)
+ }
+ state.home=next.home.map(c=>c.id)
+ state.order=next.dock.map(c=>c.id)
+ state.pins=state.order.filter(key=>pins.has(key))
+ const ok=persist()
+ refresh()
+ drawApps(appLayout(),ok&&area==='dock'?Math.floor(index/5):pageIndex())
+ if(!ok)return false
+ if(area==='home')appNode(id)?.scrollIntoView({block:'nearest',behavior:'instant'})
+ return true
+}
+function appNode(id){
+ return Array.from(document.querySelectorAll('.launcher-icon')).find(el=>el.dataset.app===id)
+}
+function chooseApp(id){
+ const app=appNode(id)
+ const clear=app?.classList.contains('app-chosen')
+ widgets.unselect()
+ if(!app||clear)return
+ const area=app.closest('#home-apps')?'home':'dock'
+ const items=appLayout()[area],i=items.findIndex(item=>item.id===id)
+ if(i<0)return
+ app.classList.add('app-chosen')
+ const tools=$('.widget-actions')
+ $('.edit-actions').hidden=true
+ tools.hidden=false
+ tools.dataset.app=id
+ tools.setAttribute('aria-label','アプリを移動')
+ const onHome=area==='home',pin=state.pins.includes(id)
+ tools.innerHTML=`<b>${e(items[i].title)}</b>
+  ${button('shift:-1',I('left',18),'','前に移動',i===0?'disabled':'')}
+  ${button('shift:1',I('right',18),'','後ろに移動',i===items.length-1?'disabled':'')}
+  ${button('transfer',I(onHome?'down':'home',17)+(onHome?'下へ':'ホーム'),'transfer',onHome?'下の列に戻す':'ホームに移動')}
+  ${button('pin:'+id,I('pin',18,pin),'',pin?'固定を解除':'下の列の先頭に固定')}
+  ${button('choose:'+id,I('x',18),'','選択を解除')}`
+}
+function moveChosen(direction){
+ const id=$('.widget-actions')?.dataset.app
+ if(!id)return
+ const layout=appLayout(),area=layout.home.some(c=>c.id===id)?'home':'dock'
+ const dest=direction?area:area==='home'?'dock':'home'
+ const index=direction?layout[area].findIndex(c=>c.id===id)+direction:layout[dest].length
+ if(placeApp(id,dest,index)){
+  chooseApp(id)
+  const next=$('.widget-actions [data-hub="shift:'+direction+'"]:enabled')||$('.widget-actions .transfer')
+  next?.focus({preventScroll:true})
+ }
 }
 function pageIndex(){
  const rail=$('.app-rail')
@@ -180,13 +254,14 @@ function dock(){
    <div class="widget-actions" role="group" aria-label="選択したウィジェットを編集" hidden></div>`:
   `<div class="app-find"><div class="lookup">${finder('quick-query','アプリ・教材を検索')}<div id="quick-list" class="suggest" hidden></div></div>
   <a class="drawer-button" aria-label="アプリ一覧" href="#/apps">${I('drawer',17)}一覧</a></div>`
- return bar+`<section id="quick-apps" aria-label="マイアプリ">${quickApps()}</section>`
+ return bar+`<section id="quick-apps" aria-label="マイアプリ">${quickApps(appLayout().dock)}</section>`
 }
 function orderApps(focus,direction){
- const list=all.map((c,i)=>`<div class="order-item">${tile(c)}<b>${e(c.title)}${state.pins.includes(c.id)?I('pin',14,true):''}</b>
+ const items=appLayout().dock
+ const list=items.map((c,i)=>`<div class="order-item">${tile(c)}<b>${e(c.title)}${state.pins.includes(c.id)?I('pin',14,true):''}</b>
   ${button('move-up:'+i,I('up',19),'icon',c.title+'を上に移動',i===0?'disabled':'')}
-  ${button('move-down:'+i,I('up',19),'icon reverse',c.title+'を下に移動',i===all.length-1?'disabled':'')}</div>`).join('')
- if(!$('dialog[open] #app-order'))showPopup('アプリの並べ替え','<p class="muted">上から5つが最初のページに並びます。</p><div id="app-order"></div><button class="soft order-done" data-do="close">完了</button>')
+  ${button('move-down:'+i,I('up',19),'icon reverse',c.title+'を下に移動',i===items.length-1?'disabled':'')}</div>`).join('')
+ if(!$('dialog[open] #app-order'))showPopup('アプリの並べ替え','<p class="muted">'+(items.length?'下の列は5個ずつ横に並びます。':'下の列は空です。ホームのアイコンを下へドラッグすると戻せます。')+'</p><div id="app-order"></div><button class="soft order-done" data-do="close">完了</button>')
  $('#app-order').innerHTML=list
  const row=$('#app-order').children[focus]
  if(row){
@@ -208,22 +283,27 @@ const widgets=createWidgets({
  warn:msg=>showWarning(msg),notify:msg=>feedback(msg),popup:(...args)=>showPopup(...args),
  onEdit:active=>{
   const page=pageIndex()
+  cancelAppMove()
   edit=active;refresh();$('#launcher-dock').innerHTML=dock()
+  $('#home-apps').innerHTML=appLayout().home.map(appIcon).join('')
   const rail=$('.app-rail')
-  if(page)rail.scrollLeft=rail.clientWidth*page
+  if(rail&&page)rail.scrollLeft=rail.clientWidth*page
  }
 })
 function home(){
  $('#launcher-dock').innerHTML=dock()
- return `<h1 class="sr">MyHome</h1>${widgets.mount()}`
+ return `<h1 class="sr">MyHome</h1>${widgets.mount()}<section id="home-apps" aria-label="ホームのアプリ">${appLayout().home.map(appIcon).join('')}</section>`
 }
 function grid(){
- const list=match(query).filter(c=>!group||c.subject===group||group==='@course'&&c.type==='course')
+ const list=match(query,libraryItems).filter(c=>!group||c.subject===group||group==='@course'&&c.type==='course')
  if(!list.length)return `<div class="box center"><p>該当するアプリがありません。</p>${button('clear','条件をクリア','soft')}</div>`
+ const home=new Set(state.home)
  return `<div class="library-grid">${list.map(c=>{
-  const pinned=state.pins.includes(c.id)
+  const pinned=state.pins.includes(c.id),onHome=home.has(c.id)
   return `<article class="lib-card">${launch(c,`${tile(c)}<span><small>${e(area(c))}</small><b>${e(c.title)}${external(c)?' '+I('external',14):''}</b></span>`,'lib-link')}
-  <div class="lib-controls">${state.links.some(x=>x.id===c.id)?button('modify:'+c.id,I('edit',16),'icon',c.title+'を編集'):''}${button('pin:'+c.id,I('pin',18,pinned),'icon'+(pinned?' active':''),c.title+(pinned?'の固定を解除':'を固定'),`aria-pressed="${pinned}"`)}</div></article>`
+  <div class="lib-controls">${state.links.some(x=>x.id===c.id)?button('modify:'+c.id,I('edit',16),'icon',c.title+'を編集'):''}
+  ${button('place:'+c.id,I('home',18,onHome),'icon'+(onHome?' active':''),c.title+(onHome?'を下の列に戻す':'をホームに移動'),`aria-pressed="${onHome}"`)}
+  ${button('pin:'+c.id,I('pin',18,pinned),'icon'+(pinned?' active':''),c.title+(pinned?'の固定を解除':'を下の列の先頭に固定'),`aria-pressed="${pinned}"`)}</div></article>`
  }).join('')}</div>`
 }
 function groups(){
@@ -262,7 +342,7 @@ function editLink(id){
  $('#link-editor input').focus()
 }
 function repaint(){
- if(screen==='home')$('#quick-apps').innerHTML=quickApps()
+ if(screen==='home')drawApps(appLayout(),0)
  if(screen==='apps'){
   if(group&&group!=='@course'&&!all.some(x=>x.subject===group))group=''
   $('#groups').innerHTML=groups();$('#app-list').innerHTML=grid()
@@ -303,26 +383,10 @@ function enableHomeSheets(dialog){
   if(ev.clientY<r.top||ev.clientY>r.bottom||ev.clientX<r.left||ev.clientX>r.right)dialog.close()
  })
 }
-// A hold should not also launch an app. Cancel the hold as soon as a swipe begins.
-let hold
-function endHold(){clearTimeout(hold?.timer);hold=null}
-document.addEventListener('pointerdown',ev=>{
- endHold()
- const app=ev.target.closest('a.launcher-icon')
- if(!app||!ev.isPrimary||ev.button!==0)return
- hold={x:ev.clientX,y:ev.clientY,timer:setTimeout(()=>{
-  if(app.isConnected&&!edit&&screen==='home')widgets.action('layout')
-  endHold()
- },550)}
-})
-document.addEventListener('pointermove',ev=>{
- if(hold&&Math.hypot(ev.clientX-hold.x,ev.clientY-hold.y)>9)endHold()
-})
-document.addEventListener('pointerup',endHold)
-document.addEventListener('pointercancel',endHold)
-window.addEventListener('blur',endHold)
-document.addEventListener('contextmenu',ev=>{
- if(ev.pointerType==='touch'&&ev.target.closest('.launcher-icon'))ev.preventDefault()
+const cancelAppMove=appGestures({
+ layout:appLayout,draw:drawApps,commit:placeApp,find:appNode,pageIndex,
+ select:id=>{if(!edit)widgets.action('layout');chooseApp(id)},
+ onDrop:id=>{if(edit)chooseApp(id)}
 })
 document.addEventListener('submit',ev=>{
  if(ev.target.id!=='link-editor')return
@@ -356,19 +420,17 @@ document.addEventListener('click',ev=>{
  if(screen==='home'&&widgets.action(action,val))return
  if(action==='page')return selectPage(+val)
  if(action==='order')return orderApps()
+ if(action==='choose')return chooseApp(val)
+ if(action==='place'){
+  const layout=appLayout(),dest=layout.home.some(c=>c.id===val)?'dock':'home'
+  if(!placeApp(val,dest,layout[dest].length))return
+  feedback(dest==='home'?'ホームに移動しました':'下の列に戻しました')
+ }
+ if(action==='transfer')return moveChosen(0)
+ if(action==='shift')return moveChosen(+val)
  if(action==='move-up'||action==='move-down'){
-  const i=+val,to=i+(action==='move-up'?-1:1)
-  if(i<0||i>=all.length||to<0||to>=all.length)return
-  const [item]=all.splice(i,1)
-  all.splice(to,0,item)
-  // Move the selected app across the pinned boundary without changing other pins.
-  const pinned=new Set(state.pins)
-  if(pinned.has(all[i].id))pinned.add(item.id)
-  else pinned.delete(item.id)
-  state.order=all.map(x=>x.id)
-  state.pins=state.order.filter(id=>pinned.has(id))
-  if(persist()){repaint();selectPage(Math.floor(to/5));orderApps(to,action)}
-  else refresh()
+  const items=appLayout().dock,i=+val,to=i+(action==='move-up'?-1:1)
+  if(items[i]&&items[to]&&placeApp(items[i].id,'dock',to))orderApps(to,action)
   return
  }
  if(action==='switch')return switchApps()
@@ -378,6 +440,7 @@ document.addEventListener('click',ev=>{
   state.links=state.links.filter(x=>x.id!==val)
   state.pins=state.pins.filter(id=>id!==val)
   if(state.order)state.order=state.order.filter(id=>id!==val)
+  if(state.home)state.home=state.home.filter(id=>id!==val)
   delete state.recent[val]
   if(!persist())return
   $('dialog').close()
@@ -385,6 +448,8 @@ document.addEventListener('click',ev=>{
  if(action==='group')group=val
  if(action==='clear')resetSearch()
  if(action==='pin'){
+  if(edit)widgets.unselect()
+  if(state.home)state.home=state.home.filter(id=>id!==val)
   const pinned=state.pins.includes(val)
   state.pins=pinned?state.pins.filter(id=>id!==val):[val,...state.pins]
   if(!persist())return
@@ -421,6 +486,8 @@ document.addEventListener('focusin',ev=>{
 window.addEventListener('storage',ev=>{
  if(ev.key?.startsWith('myhome.summary.'))summaries.delete(ev.key.slice('myhome.summary.'.length))
  if(screen&&ev.key===storage){
+  cancelAppMove()
+  if(edit)widgets.unselect()
   refresh();repaint()
   if($('dialog[open] #app-order'))orderApps()
  }
