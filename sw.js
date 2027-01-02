@@ -1,5 +1,5 @@
 const prefix='myhome-shell-'+self.registration.scope+'-',nameKey=prefix+'dev-build'
-const files=['./','index.html','app.js','cards.js','style.css','manifest.webmanifest','land.svg','icon.svg'].map(f=>new URL(f,self.registration.scope).href)
+const files=['./','index.html','app.js','cards.js','style.css','manifest.webmanifest','icon.svg'].map(f=>new URL(f,self.registration.scope).href)
 self.oninstall=e=>e.waitUntil((async()=>{
  await (await caches.open(nameKey)).addAll(files.map(url=>new Request(url,{cache:'reload'})))
  await self.skipWaiting()
