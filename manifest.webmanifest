@@ -1,1 +1,1 @@
-{"name":"MyHome","short_name":"MyHome","lang":"ja","id":"./","start_url":"./","display":"standalone","background_color":"#f8faff","theme_color":"#f8faff","icons":[{"src":"shared/home.svg","sizes":"any","type":"image/svg+xml"}]}
+{"name":"Luma 形容詞の語法","short_name":"Luma","start_url":"./","display":"standalone","background_color":"#f5f6ff","theme_color":"#f5f6ff","icons":[{"src":"icon.svg","type":"image/svg+xml","sizes":"any"}]}
